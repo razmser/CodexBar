@@ -37,7 +37,9 @@ struct ClaudeLoginRunner {
                 let runResult = try self.runPTY(
                     timeout: timeout,
                     binary: binary,
-                    environment: environment,
+                    environment: ProviderProxySettings.current.environment(
+                        environment ?? ProcessInfo.processInfo.environment,
+                        for: .claude),
                     onPhaseChange: onPhaseChange)
                 let link = self.firstLink(in: runResult.output)
                 switch runResult.completion {

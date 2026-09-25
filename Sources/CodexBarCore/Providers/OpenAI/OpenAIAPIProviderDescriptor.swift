@@ -89,7 +89,7 @@ public enum OpenAIAPIProviderDescriptor {
     }
 
     static func scriptStrategy(transport: any ProviderHTTPTransport = ProviderHTTPClient
-        .shared) -> ScriptFetchStrategy
+        .openai) -> ScriptFetchStrategy
     {
         ScriptFetchStrategy(
             id: "openai.js",

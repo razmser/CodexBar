@@ -15,6 +15,7 @@ enum CodexLoginRunner {
             env: env,
             loginPATH: loginPATH)
         env = CodexHomeScope.scopedEnvironment(base: env, codexHome: homePath)
+        env = ProviderProxySettings.current.environment(env, for: .codex)
 
         return await CLILoginRunner.run(
             executable: BinaryLocator.resolveCodexBinary(env: env, loginPATH: loginPATH),

@@ -168,10 +168,25 @@ extension ProviderHTTPTransport {
 public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendable {
     public static let shared = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession())
 
-    private let session: URLSession
+    public static let codex = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .codex)
+    public static let claude = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .claude)
+    public static let openai = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .openai)
 
-    public init(session: URLSession? = nil) {
+    public static func shared(for provider: UsageProvider) -> ProviderHTTPClient {
+        switch provider {
+        case .codex: self.codex
+        case .claude: self.claude
+        case .openai: self.openai
+        default: self.shared
+        }
+    }
+
+    private let session: URLSession
+    private let provider: UsageProvider?
+
+    public init(session: URLSession? = nil, provider: UsageProvider? = nil) {
         self.session = session ?? Self.redirectGuardedSession()
+        self.provider = provider
     }
 
     static func defaultConfiguration() -> URLSessionConfiguration {
@@ -205,7 +220,32 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
     }
 
     public func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await self.session.data(for: request)
+        // A short-lived session per proxied request keeps live proxy changes simple; polling volume is low.
+        if let session = self.proxiedSession(for: request) {
+            defer { session.finishTasksAndInvalidate() }
+            return try await session.data(for: request)
+        }
+        return try await self.session.data(for: request)
+    }
+
+    func proxiedSession(
+        for request: URLRequest,
+        settings: ProviderProxySettings = .current) -> URLSession?
+    {
+        #if canImport(Network)
+        if let provider = self.provider, request.url?.scheme?.lowercased() == "https" {
+            let proxies = settings.configurations(for: provider)
+            if !proxies.isEmpty {
+                let configuration = self.session.configuration
+                configuration.proxyConfigurations = proxies
+                return URLSession(
+                    configuration: configuration,
+                    delegate: self.session.delegate,
+                    delegateQueue: nil)
+            }
+        }
+        #endif
+        return nil
     }
 }
 

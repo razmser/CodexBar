@@ -1443,7 +1443,7 @@ public enum ClaudeOAuthCredentialsStore {
                 ("client_id", ClaudeOAuthCredentialsStore.oauthClientID),
             ])
 
-            let response = try await ProviderHTTPClient.shared.response(for: request)
+            let response = try await ProviderHTTPClient.claude.response(for: request)
             let data = response.data
             guard response.statusCode == 200 else {
                 if let disposition = ClaudeOAuthCredentialsStore.refreshFailureDisposition(

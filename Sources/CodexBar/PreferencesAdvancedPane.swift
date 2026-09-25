@@ -7,9 +7,42 @@ struct AdvancedPane: View {
     @Bindable var store: UsageStore
     @State private var isInstallingCLI = false
     @State private var cliStatus: String?
+    @State private var proxyURLDraft = ""
 
     var body: some View {
         Form {
+            Section {
+                HStack {
+                    SecureField(
+                        "HTTPS_PROXY",
+                        text: self.$proxyURLDraft,
+                        prompt: Text("http://127.0.0.1:8080"))
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                        .onSubmit { self.saveProxyURL() }
+                    Button(L("Apply")) { self.saveProxyURL() }
+                        .disabled(!self.proxyDraftIsValid || self.proxyURLDraft == self.settings.httpsProxyURL)
+                }
+                if !self.proxyDraftIsValid {
+                    Text(
+                        L(
+                            "Use http:// or https:// with a host, optional port and username:password."))
+                        .foregroundStyle(.red)
+                        .font(.caption)
+                }
+                ForEach(ProviderProxySettings.supportedProviders, id: \.rawValue) { provider in
+                    Toggle(ProviderDescriptorRegistry.descriptor(for: provider).metadata.displayName, isOn: Binding(
+                        get: { self.settings.usesHTTPSProxy(provider) },
+                        set: { self.settings.setUsesHTTPSProxy($0, for: provider) }))
+                }
+            } header: {
+                Text(L("HTTPS proxy"))
+            } footer: {
+                SettingsSectionFooter(L(
+                    "Only selected providers use this proxy for HTTPS requests and CLI subprocesses. " +
+                        "Leave the URL empty to use existing network settings. Changes apply to new requests."))
+            }
+
             Section {
                 LabeledContent {
                     Button {
@@ -65,6 +98,7 @@ struct AdvancedPane: View {
                 Text(L("section_diagnostics"))
             }
         }
+        .onAppear { self.proxyURLDraft = self.settings.httpsProxyURL }
         .formStyle(.grouped)
         .toggleStyle(.switch)
         .scrollContentBackground(.hidden)
@@ -72,6 +106,16 @@ struct AdvancedPane: View {
 }
 
 extension AdvancedPane {
+    private var proxyDraftIsValid: Bool {
+        ProviderProxySettings(url: self.proxyURLDraft).isValid
+    }
+
+    private func saveProxyURL() {
+        guard self.proxyDraftIsValid else { return }
+        self.settings.httpsProxyURL = self.proxyURLDraft.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.proxyURLDraft = self.settings.httpsProxyURL
+    }
+
     private func installCLI() async {
         if self.isInstallingCLI {
             return

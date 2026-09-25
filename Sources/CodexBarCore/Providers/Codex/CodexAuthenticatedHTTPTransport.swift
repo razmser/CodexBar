@@ -52,6 +52,6 @@ enum CodexAuthenticatedHTTPTransport {
     static func makeClient(configuration: URLSessionConfiguration? = nil) -> ProviderHTTPClient {
         let configuration = configuration ?? self.makeConfiguration()
         let session = ProviderHTTPClient.redirectGuardedSession(configuration: configuration)
-        return ProviderHTTPClient(session: session)
+        return ProviderHTTPClient(session: session, provider: .codex)
     }
 }

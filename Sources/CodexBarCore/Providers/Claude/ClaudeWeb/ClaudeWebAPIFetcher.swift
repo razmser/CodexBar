@@ -15,7 +15,7 @@ enum ClaudeWebHTTPTransport {
             return override
         }
         #endif
-        return ProviderHTTPClient.shared
+        return ProviderHTTPClient.claude
     }
 }
 

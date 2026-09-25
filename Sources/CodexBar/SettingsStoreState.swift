@@ -1,6 +1,8 @@
 import Foundation
 
 struct SettingsDefaultsState {
+    var httpsProxyURL: String
+    var httpsProxyProviders: [String]
     var refreshFrequency: RefreshFrequency
     var adaptiveActivityScanConsent: AdaptiveActivityScanConsent
     var refreshAllProvidersOnMenuOpen: Bool

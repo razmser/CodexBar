@@ -417,6 +417,7 @@ final class SettingsStore {
             self.defaultsState.openAIWebAccessEnabled = resolvedOpenAIWebAccessEnabled
         }
         self.keychainAccessPolicy.setDisabled(self.debugDisableKeychainAccess)
+        self.applyProxySettings()
         self.startConfigFileWatcher()
         self.observeSystemPowerStateChanges()
     }
@@ -653,6 +654,8 @@ extension SettingsStore {
             userDefaults.set(iCloudSyncDeviceID, forKey: "iCloudSyncDeviceID")
         }
         return SettingsDefaultsState(
+            httpsProxyURL: userDefaults.string(forKey: "httpsProxyURL") ?? "",
+            httpsProxyProviders: userDefaults.stringArray(forKey: "httpsProxyProviders") ?? [],
             refreshFrequency: refreshFrequency,
             adaptiveActivityScanConsent: adaptiveActivityScanConsent,
             refreshAllProvidersOnMenuOpen: refreshAllProvidersOnMenuOpen,

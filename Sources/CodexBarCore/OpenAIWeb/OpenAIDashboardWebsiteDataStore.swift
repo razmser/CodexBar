@@ -24,6 +24,16 @@ public enum OpenAIDashboardWebsiteDataStore {
         forAccountEmail email: String?,
         scope: CookieHeaderCache.Scope? = nil) -> WKWebsiteDataStore
     {
+        let store = self.cachedStore(forAccountEmail: email, scope: scope)
+        // Refreshed on every lookup so dashboard scrapes and the purchase window pick up proxy changes.
+        store.proxyConfigurations = ProviderProxySettings.current.configurations(for: .codex)
+        return store
+    }
+
+    private static func cachedStore(
+        forAccountEmail email: String?,
+        scope: CookieHeaderCache.Scope?) -> WKWebsiteDataStore
+    {
         guard let normalized = normalizeEmail(email) else { return .default() }
         let storageKey = self.storageKey(normalizedEmail: normalized, scope: scope)
 

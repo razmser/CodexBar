@@ -196,7 +196,7 @@ struct ProviderRegistry {
                 env = CodexHomeScope.scopedEnvironment(base: env, codexHome: profileHomePath)
             }
         }
-        return env
+        return settings.proxySettings.environment(env, for: provider)
     }
 
     static func makeFetcher(base: UsageFetcher, provider: UsageProvider, env: [String: String])

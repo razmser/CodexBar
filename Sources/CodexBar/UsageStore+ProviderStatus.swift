@@ -13,7 +13,9 @@ extension UsageStore {
             if let override = self._test_providerStatusFetchOverride {
                 status = try await override(provider)
             } else if let urlString = meta.statusPageURL, let baseURL = URL(string: urlString) {
-                let summary = try await ProviderStatusFetcher.fetchStatusSummary(from: baseURL)
+                let summary = try await ProviderStatusFetcher.fetchStatusSummary(
+                    from: baseURL,
+                    transport: ProviderHTTPClient.shared(for: provider))
                 status = summary.status
                 components = summary.components
             } else if let productID = meta.statusWorkspaceProductID {

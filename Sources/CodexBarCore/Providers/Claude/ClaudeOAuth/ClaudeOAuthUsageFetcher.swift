@@ -68,7 +68,7 @@ enum ClaudeOAuthUsageFetcher {
         accessToken: String,
         detectClaudeVersion: Bool = true,
         environment: [String: String] = ProcessInfo.processInfo.environment,
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> OAuthUsageResponse
+        transport: any ProviderHTTPTransport = ProviderHTTPClient.claude) async throws -> OAuthUsageResponse
     {
         if let blockedUntil = ClaudeOAuthUsageRateLimitGate.blockedUntil(accessToken: accessToken) {
             throw ClaudeOAuthFetchError.rateLimited(retryAfter: blockedUntil)
@@ -128,7 +128,7 @@ enum ClaudeOAuthUsageFetcher {
 
     static func fetchProfile(
         accessToken: String,
-        transport: any ProviderHTTPTransport = ProviderHTTPClient.shared) async throws -> OAuthProfileResponse
+        transport: any ProviderHTTPTransport = ProviderHTTPClient.claude) async throws -> OAuthProfileResponse
     {
         guard let url = URL(string: self.baseURL + self.profilePath) else {
             throw ClaudeOAuthFetchError.invalidResponse

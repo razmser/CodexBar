@@ -289,6 +289,28 @@ See the [generated provider ID list](provider-ids.md), sourced from `UsageProvid
 ## Ordering
 The order of `providers` controls display/order in the app and CLI. Reorder the array to change ordering.
 
+## App HTTPS proxy
+
+In **Settings → Advanced → HTTPS proxy**, enter a proxy URL such as
+`http://127.0.0.1:8080` and click **Apply**. Enable the switches for the providers
+that should use it: **Codex**, **OpenAI**, and **Claude**.
+Each switch is independent and off by default.
+
+The app supports HTTP CONNECT proxies with `http://` or `https://` URLs and an
+optional port (80 and 443 respectively by default). Proxy authentication is
+supported with `https://username:password@proxy.example:443`; percent-encode special
+characters in the username and password. The URL is stored in local app preferences
+and masked in Settings. SOCKS URLs are not supported. Native HTTPS requests, OAuth token refreshes,
+provider status requests, and Codex's embedded dashboard use the selected proxy.
+CodexBar also passes `HTTPS_PROXY` and `https_proxy` to selected providers' CLI
+subprocesses, including login; those tools retain their own `NO_PROXY` handling.
+
+Changes apply to new requests. Invalid URLs cannot be applied. Clearing the URL
+restores existing network behavior while keeping provider selections. Unselected
+providers retain their existing system and environment proxy settings. This does
+not change the shell environment, system proxy, or standalone `codexbar` CLI.
+These preferences are stored locally on this Mac and are not synced with iCloud.
+
 ## iCloud sync
 The three sync sub-options are disabled while the main sync switch is off, iCloud is unavailable, or a newer app version is required. Their saved choices are retained when sync is turned off and restored when it is enabled again.
 

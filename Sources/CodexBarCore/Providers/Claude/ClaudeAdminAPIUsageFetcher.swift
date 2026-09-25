@@ -37,7 +37,7 @@ public enum ClaudeAdminAPIUsageFetcher {
         workspaceSpendEnabled: Bool = false,
         costURL: URL = Self.costReportURL,
         messagesURL: URL = Self.messagesUsageURL,
-        session transport: any ProviderHTTPTransport = ProviderHTTPClient.shared,
+        session transport: any ProviderHTTPTransport = ProviderHTTPClient.claude,
         now: Date = Date()) async throws -> ClaudeAdminAPIUsageSnapshot
     {
         let trimmed = apiKey.trimmingCharacters(in: .whitespacesAndNewlines)
