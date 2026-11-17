@@ -63,6 +63,20 @@ struct ProviderProxySettingsTests {
     }
 
     @Test
+    func `Claude OAuth usage keeps its uncached guarded session when proxied`() throws {
+        let request = try URLRequest(url: #require(URL(string: "https://example.com/usage")))
+        let client = ClaudeOAuthUsageFetcher.usageTransport
+        let settings = ProviderProxySettings(url: "https://proxy.example", providers: [.claude])
+        let session = try #require(client.proxiedSession(for: request, settings: settings))
+        defer { session.invalidateAndCancel() }
+        #expect(session.configuration.proxyConfigurations.count == 1)
+        #expect(session.configuration.urlCache == nil)
+        #expect(session.configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
+        #expect(session.configuration.timeoutIntervalForResource == 90)
+        #expect(session.delegate is ProviderHTTPRedirectGuardDelegate)
+    }
+
+    @Test
     func `native sessions respect provider selection while retaining request safeguards`() throws {
         let settings = ProviderProxySettings(url: "http://localhost:8080", providers: [.codex])
         let original = CodexAuthenticatedHTTPTransport.makeConfiguration()

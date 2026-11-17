@@ -1,23 +1,34 @@
 import CodexBarCore
+import Foundation
 
 struct VercelProviderImplementation: ProviderImplementation {
     let id: UsageProvider = .vercel
+    private let base = PluginAPIKeyProviderImplementation(spec: VercelProviderDescriptor.spec)
 
     @MainActor
     func observeSettings(_ settings: SettingsStore) {
-        _ = settings[providerConfig: .vercel, field: .apiKey]
+        self.base.observeSettings(settings)
+        _ = settings.providerConfig(for: self.id)
     }
 
     @MainActor
     func settingsFields(context: ProviderSettingsContext) -> [ProviderSettingsFieldDescriptor] {
-        [ProviderSettingsFieldDescriptor(
-            id: "vercel-api-key",
-            title: "Vercel AI Gateway API key",
-            subtitle: "Saved in CodexBar's local config file. Or set AI_GATEWAY_API_KEY.",
-            kind: .secure,
-            placeholder: "Paste API key…",
-            binding: context.providerConfigBinding(.apiKey),
-            actions: [],
-            isVisible: nil)]
+        var fields = self.base.settingsFields(context: context)
+        fields.insert(
+            ProviderSettingsFieldDescriptor(
+                id: "vercel-access-token",
+                title: "Vercel access token",
+                subtitle: "Optional. Shows your personal budget instead of team credits. "
+                    + "Saved in CodexBar's local config file. Or set VERCEL_ACCESS_TOKEN.",
+                kind: .secure,
+                placeholder: nil,
+                binding: context.providerConfigSecretBinding(key: "VERCEL_ACCESS_TOKEN", logField: "accessToken"),
+                actions: [.openURL(
+                    id: "vercel-open-tokens",
+                    title: "Open Vercel tokens",
+                    url: URL(string: "https://vercel.com/account/settings/tokens"))],
+                isVisible: nil),
+            at: min(1, fields.count))
+        return fields
     }
 }

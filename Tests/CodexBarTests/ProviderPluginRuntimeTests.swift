@@ -1,11 +1,75 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 extension ProviderPluginRuntimeTests {
+    @Test(arguments: Self.labelValidationEngines)
+    func `standard plugin windows retain validated titles and reset metadata`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+        return {
+          primary: { title: "  Requests  ", usedPercent: 25, windowMinutes: 300,
+                     resetsAt: "2030-01-01T01:00:00Z", resetDescription: "at midnight" },
+          secondary: { title: "  ", usedPercent: 50 },
+          tertiary: { title: "Credits", usedPercent: 75 }
+        };
+        """), engine: engine)
+        let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+        let primary = try #require(snapshot.primary)
+        #expect(primary.title == "Requests")
+        #expect(primary.windowMinutes == 300)
+        #expect(primary.resetsAt != nil)
+        #expect(primary.resetDescription == "at midnight")
+        #expect(snapshot.secondary?.title == nil)
+        #expect(snapshot.tertiary?.title == "Credits")
+        let decoded = try JSONDecoder().decode(RateWindow.self, from: JSONEncoder().encode(primary))
+        #expect(decoded == primary)
+        let current = RateWindow(
+            usedPercent: 30,
+            windowMinutes: nil,
+            resetsAt: nil,
+            resetDescription: nil,
+            title: "Current title")
+        #expect(current.backfillingResetTime(from: primary, now: .distantPast).title == "Current title")
+        let old = try JSONDecoder().decode(RateWindow.self, from: Data(#"{"usedPercent":20}"#.utf8))
+        #expect(old.title == nil)
+    }
+
+    @Test(arguments: Self.labelValidationEngines)
+    func `standard plugin window titles reject nonstrings and oversized labels`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        for value in ["42", "{}", "'é'.repeat(129)"] {
+            let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody:
+                "return {primary:{usedPercent:20,title:\(value)}};"), engine: engine)
+            await #expect(throws: ProviderPluginError.self) {
+                try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+            }
+        }
+    }
+
+    @Test(arguments: Self.labelValidationEngines)
+    func `negative big integers wrap at limb boundaries`(engine: ProviderPluginEngineKind) async throws {
+        let runtime = try ProviderPluginRuntime(source: Self.plugin(fetchBody: """
+        for (const width of [64, 128, 192]) {
+          const modulus = 1n << BigInt(width);
+          for (const value of [-1n, -2n, -modulus]) {
+            const expected = (value + modulus) % modulus;
+            if (BigInt.asUintN(width, value) !== expected) {
+              throw new Error(`Incorrect unsigned wrapping at ${width} bits`);
+            }
+          }
+        }
+        return { primary: { usedPercent: 7 } };
+        """), engine: engine)
+        let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "fixture"])
+        #expect(snapshot.primary?.usedPercent == 7)
+    }
+
     @Test(arguments: Self.labelValidationEngines)
     func `cookie availability is policy only and Off blocks resolution`(engine: ProviderPluginEngineKind) async throws {
         let runtime = try ProviderPluginRuntime(source: Self.plugin(
@@ -241,7 +305,10 @@ struct ProviderPluginRuntimeTests {
             const response = await ctx.http.getJSON("https://api.example.test/maximum", { timeoutSeconds: 90 });
             return { primary: { usedPercent: response.json.used } };
             """),
+            resourceBundle: CodexBarCoreResources.bundle,
             transport: Self.transport(recorder: requests, body: #"{"used":11}"#),
+            timeout: BundledPluginTestSupport.timeout,
+            contextOptions: BundledPluginTestSupport.contextOptions,
             engine: engine)
 
         let snapshot = try await runtime.fetchUsage(secrets: ["TEST_KEY": "secret-value"])
@@ -270,35 +337,36 @@ struct ProviderPluginRuntimeTests {
     @Test
     func `HTTP request deadline cancels a transport that exceeds it`() async throws {
         let cancellation = TransportCancellationProbe()
+        let (starts, started) = AsyncStream<Void>.makeStream()
+        defer { started.finish() }
         let runtime = try ProviderPluginRuntime(
             source: Self.plugin(fetchBody: """
             await ctx.http.getJSON("https://api.example.test/slow", { timeoutSeconds: 1 });
             return { primary: { usedPercent: 1 } };
             """),
-            transport: ProviderHTTPTransportHandler { request in
-                do {
-                    try await Task.sleep(for: .seconds(5))
-                } catch is CancellationError {
-                    await cancellation.markCancelled()
-                    throw CancellationError()
-                }
-                let response = try #require(HTTPURLResponse(
-                    url: request.url!,
-                    statusCode: 200,
-                    httpVersion: nil,
-                    headerFields: ["Content-Type": "application/json"]))
-                return (Data(#"{"used":1}"#.utf8), response)
-            })
+            resourceBundle: CodexBarCoreResources.bundle,
+            transport: ProviderHTTPTransportHandler { _ in
+                started.yield()
+                let (pending, release) = AsyncStream<Void>.makeStream()
+                defer { release.finish() }
+                for await _ in pending {}
+                #expect(Task.isCancelled)
+                await cancellation.markCancelled()
+                throw CancellationError()
+            },
+            timeout: 300,
+            contextOptions: ProviderPluginContextOptions(
+                optionalRequestTimeoutSeconds: nil,
+                waitForHTTPDeadline: { _, budget in
+                    #expect(budget == .seconds(1))
+                    var iterator = starts.makeAsyncIterator()
+                    #expect(await iterator.next() != nil)
+                }))
 
-        do {
-            _ = try await runtime.fetchUsage(secrets: ["TEST_KEY": "secret-value"])
-            Issue.record("Expected the request deadline to reject the plugin fetch")
-        } catch let error as URLError {
-            #expect(error.code == .timedOut)
-            await cancellation.waitUntilCancelled()
-        } catch {
-            Issue.record("Unexpected error: \(error)")
+        await #expect(throws: URLError(.timedOut)) {
+            try await runtime.fetchUsage(secrets: ["TEST_KEY": "secret-value"])
         }
+        await cancellation.waitUntilCancelled()
     }
 
     @Test
@@ -844,27 +912,89 @@ struct ProviderPluginRuntimeTests {
             Issue.record("Unexpected error: \(error)")
         }
     }
+}
 
+extension ProviderPluginRuntimeTests {
     @Test
+    func `QuickJS watchdog reports a timeout without the runtime timer`() async throws {
+        let engine = try Self.quickJSEngine(
+            source: Self.plugin(fetchBody: "while (true) {}"),
+            workerStackSizeBytes: QuickJSRuntimeLimits.nativeStackSizeBytes,
+            timeout: 5)
+
+        await #expect(throws: ProviderPluginError.timedOut) {
+            _ = try await Self.fetchUsage(engine: engine)
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
     func `hung script times out and next fetch uses a fresh context`() async throws {
         let runtime = try ProviderPluginRuntime(
             source: Self.plugin(fetchBody: """
-            if (ctx.settings.getSecret("TEST_KEY") === "hang") while (true) {}
-            return { primary: { usedPercent: 7 } };
+            if (ctx.settings.getSecret("TEST_KEY") === "hang") {
+              globalThis.poisoned = true;
+              while (true) {}
+            }
+            return { primary: { usedPercent: globalThis.poisoned ? 99 : 7 } };
             """),
-            timeout: 5)
-        let start = Date()
+            timeout: 5,
+            engine: .quickJS)
 
-        await #expect(throws: ProviderPluginError.self) {
+        await #expect(throws: ProviderPluginError.timedOut) {
             _ = try await runtime.fetchUsage(secrets: ["TEST_KEY": "hang"])
         }
-        // This ceiling only proves the watchdog interrupted the infinite loop instead of hanging
-        // forever. The runtime timeout itself leaves fresh-worker compilation ample scheduler headroom.
-        #expect(Date().timeIntervalSince(start) < 30)
 
         let recovered = try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"])
         #expect(recovered.primary?.usedPercent == 7)
     }
+
+    @Test(arguments: Self.labelValidationEngines)
+    func `cancelled fetch discards its context before recovery`(engine: ProviderPluginEngineKind) async throws {
+        let (starts, signalStart) = AsyncStream<Void>.makeStream()
+        let runtime = try ProviderPluginRuntime(
+            source: Self.plugin(fetchBody: """
+            if (ctx.settings.getSecret("TEST_KEY") === "hang") {
+              globalThis.poisoned = true;
+              await ctx.http.getJSON("https://api.example.test/slow");
+            }
+            return { primary: { usedPercent: globalThis.poisoned ? 99 : 7 } };
+            """),
+            transport: ProviderHTTPTransportHandler { _ in
+                signalStart.yield()
+                try await Task.sleep(for: .seconds(60))
+                throw URLError(.cancelled)
+            },
+            engine: engine)
+        let fetch = Task { try await runtime.fetchUsage(secrets: ["TEST_KEY": "hang"]) }
+        var iterator = starts.makeAsyncIterator()
+        await iterator.next()
+        fetch.cancel()
+        await #expect(throws: CancellationError.self) { try await fetch.value }
+
+        let recovered = try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"])
+        #expect(recovered.primary?.usedPercent == 7)
+    }
+
+    #if canImport(JavaScriptCore)
+    @Test
+    func `JSC pending script times out and next fetch uses a fresh context`() async throws {
+        let runtime = try ProviderPluginRuntime(
+            source: Self.plugin(fetchBody: """
+            if (ctx.settings.getSecret("TEST_KEY") === "hang") {
+              globalThis.poisoned = true;
+              await new Promise(() => {});
+            }
+            return { primary: { usedPercent: globalThis.poisoned ? 99 : 7 } };
+            """),
+            timeout: 5,
+            engine: .javaScriptCore)
+        await #expect(throws: ProviderPluginError.timedOut) {
+            _ = try await runtime.fetchUsage(secrets: ["TEST_KEY": "hang"])
+        }
+        let recovered = try await runtime.fetchUsage(secrets: ["TEST_KEY": "ok"])
+        #expect(recovered.primary?.usedPercent == 7)
+    }
+    #endif
 
     private static func plugin(
         id: String = "synthetic",
@@ -891,7 +1021,8 @@ struct ProviderPluginRuntimeTests {
 
     private static func quickJSEngine(
         source: String,
-        workerStackSizeBytes: Int) throws -> QuickJSProviderPluginEngine
+        workerStackSizeBytes: Int,
+        timeout: TimeInterval = ProviderPluginRuntime.defaultTimeout) throws -> QuickJSProviderPluginEngine
     {
         let bundle = try #require(CodexBarCoreResources.bundle)
         let preludeURL = try #require(bundle.url(
@@ -902,7 +1033,7 @@ struct ProviderPluginRuntimeTests {
             source: source,
             preludeSource: preludeSource,
             transport: ProviderHTTPTransportHandler { _ in throw URLError(.unsupportedURL) },
-            timeout: ProviderPluginRuntime.defaultTimeout,
+            timeout: timeout,
             responseSizeLimit: ProviderPluginRuntime.maximumResponseBytes,
             enforcesUserResponsePolicy: false,
             allowsDynamicID: false,

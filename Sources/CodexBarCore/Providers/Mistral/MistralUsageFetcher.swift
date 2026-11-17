@@ -5,6 +5,8 @@ import FoundationNetworking
 
 public enum MistralUsageFetcher {
     private static let baseURL = URL(string: "https://admin.mistral.ai")!
+    private static let loginHost = "auth.mistral.ai"
+    private static let loginPath = "/self-service/login"
 
     public struct MistralVibeUsageResult: Equatable, Sendable {
         public let usagePercentage: Double
@@ -43,19 +45,8 @@ public enum MistralUsageFetcher {
         }
 
         let response = try await transport.response(for: request)
-        let data = response.data
-
-        switch response.statusCode {
-        case 200:
-            break
-        case 401, 403:
-            throw MistralUsageError.invalidCredentials
-        default:
-            let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
-            throw MistralUsageError.apiError("HTTP \(response.statusCode): \(body)")
-        }
-
-        return try Self.parseResponse(data: data, updatedAt: now)
+        try Self.requireSuccess(response)
+        return try Self.parseResponse(data: response.data, updatedAt: now)
     }
 
     public static func fetchVibeUsage(
@@ -81,19 +72,8 @@ public enum MistralUsageFetcher {
         request.setValue(validatedCSRFToken, forHTTPHeaderField: "X-CSRFToken")
 
         let response = try await transport.response(for: request)
-        let data = response.data
-
-        switch response.statusCode {
-        case 200:
-            break
-        case 401, 403:
-            throw MistralUsageError.invalidCredentials
-        default:
-            let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
-            throw MistralUsageError.apiError("HTTP \(response.statusCode): \(body)")
-        }
-
-        return try Self.parseVibeUsage(data: data)
+        try Self.requireSuccess(response)
+        return try Self.parseVibeUsage(data: response.data)
     }
 
     static func fetchSubscriptionBudgets(
@@ -110,15 +90,7 @@ public enum MistralUsageFetcher {
         request.setValue(url.absoluteString, forHTTPHeaderField: "Referer")
 
         let response = try await transport.response(for: request)
-        switch response.statusCode {
-        case 200:
-            break
-        case 401, 403:
-            throw MistralUsageError.invalidCredentials
-        default:
-            let body = String(data: response.data.prefix(200), encoding: .utf8) ?? ""
-            throw MistralUsageError.apiError("HTTP \(response.statusCode): \(body)")
-        }
+        try Self.requireSuccess(response)
         guard response.response.url?.scheme?.lowercased() == "https",
               response.response.url?.host?.lowercased() == self.baseURL.host,
               let html = String(data: response.data, encoding: .utf8),
@@ -150,19 +122,37 @@ public enum MistralUsageFetcher {
         }
 
         let response = try await transport.response(for: request)
-        let data = response.data
+        try Self.requireSuccess(response)
+        return try Self.parseCredits(data: response.data)
+    }
 
+    /// Mistral answers a missing or expired `ory_session_*` cookie with a redirect to its login flow
+    /// (`https://auth.mistral.ai/self-service/login/browser?return_to=…`). The shared client declines that
+    /// cross-origin redirect, so the 3xx arrives here: it means the session is invalid, not that the API failed.
+    private static func isLoginRedirect(_ response: HTTPURLResponse) -> Bool {
+        guard (300...399).contains(response.statusCode),
+              let location = response.value(forHTTPHeaderField: "Location"),
+              let target = URL(string: location, relativeTo: response.url)?.absoluteURL
+        else {
+            return false
+        }
+        return target.scheme?.lowercased() == "https"
+            && target.host?.lowercased() == self.loginHost
+            && (target.path == self.loginPath || target.path.hasPrefix(self.loginPath + "/"))
+    }
+
+    private static func requireSuccess(_ response: ProviderHTTPResponse) throws {
         switch response.statusCode {
         case 200:
-            break
+            return
         case 401, 403:
             throw MistralUsageError.invalidCredentials
+        case 300...399 where self.isLoginRedirect(response.response):
+            throw MistralUsageError.invalidCredentials
         default:
-            let body = String(data: data.prefix(200), encoding: .utf8) ?? ""
+            let body = String(data: response.data.prefix(200), encoding: .utf8) ?? ""
             throw MistralUsageError.apiError("HTTP \(response.statusCode): \(body)")
         }
-
-        return try Self.parseCredits(data: data)
     }
 
     static func parseVibeUsage(data: Data) throws -> MistralVibeUsageResult {
@@ -245,77 +235,33 @@ public enum MistralUsageFetcher {
         var modelCount = 0
         var daily: [String: DailyAccumulator] = [:]
 
-        // API, Le Chat, and Vibe completions share consumed-token and billed-cost accounting.
-        for category in [billing.completion, billing.chat, billing.vibeCode?.completion] {
-            for (modelName, modelData) in category?.models ?? [:] {
-                modelCount += 1
-                let aggregate = try Self.aggregateModel(modelData, prices: prices, countsTokens: true)
-                try totalTokens.add(aggregate.tokens)
+        // Library tokens count only in daily buckets; completion categories also own month totals/model counts.
+        let categories: [(models: [String: MistralModelUsageData]?, monthTokens: Bool, dailyTokens: Bool)] = [
+            (billing.completion?.models, true, true),
+            (billing.chat?.models, true, true),
+            (billing.vibeCode?.completion?.models, true, true),
+            (billing.ocr?.models, false, false),
+            (billing.connectors?.models, false, false),
+            (billing.audio?.models, false, false),
+            (billing.librariesApi?.pages?.models, false, false),
+            (billing.librariesApi?.tokens?.models, false, true),
+            (billing.fineTuning?.training, false, false),
+            (billing.fineTuning?.storage, false, false),
+        ]
+        for category in categories {
+            for (modelName, modelData) in category.models ?? [:] {
+                let aggregate = try Self.aggregateModel(modelData, prices: prices, countsTokens: category.monthTokens)
+                if category.monthTokens {
+                    modelCount += 1
+                    try totalTokens.add(aggregate.tokens)
+                }
                 Self.accumulateFiniteCost(aggregate.cost, into: &totalCost)
                 try Self.addDailyEntries(
                     modelName: modelName,
                     data: modelData,
                     prices: prices,
                     daily: &daily,
-                    countsTokens: true)
-            }
-        }
-
-        // Aggregate OCR, connectors, audio if present
-        for category in [billing.ocr, billing.connectors, billing.audio] {
-            if let models = category?.models {
-                for (modelName, modelData) in models {
-                    let (_, cost) = try Self.aggregateModel(modelData, prices: prices, countsTokens: false)
-                    Self.accumulateFiniteCost(cost, into: &totalCost)
-                    try Self.addDailyEntries(
-                        modelName: modelName,
-                        data: modelData,
-                        prices: prices,
-                        daily: &daily,
-                        countsTokens: false)
-                }
-            }
-        }
-
-        // Aggregate libraries_api (pages + tokens)
-        if let models = billing.librariesApi?.pages?.models {
-            for (modelName, modelData) in models {
-                let (_, cost) = try Self.aggregateModel(modelData, prices: prices, countsTokens: false)
-                Self.accumulateFiniteCost(cost, into: &totalCost)
-                try Self.addDailyEntries(
-                    modelName: modelName,
-                    data: modelData,
-                    prices: prices,
-                    daily: &daily,
-                    countsTokens: false)
-            }
-        }
-        if let models = billing.librariesApi?.tokens?.models {
-            for (modelName, modelData) in models {
-                let (_, cost) = try Self.aggregateModel(modelData, prices: prices, countsTokens: false)
-                Self.accumulateFiniteCost(cost, into: &totalCost)
-                try Self.addDailyEntries(
-                    modelName: modelName,
-                    data: modelData,
-                    prices: prices,
-                    daily: &daily,
-                    countsTokens: true)
-            }
-        }
-
-        // Aggregate fine_tuning (training + storage)
-        for models in [billing.fineTuning?.training, billing.fineTuning?.storage] {
-            if let models {
-                for (modelName, modelData) in models {
-                    let (_, cost) = try Self.aggregateModel(modelData, prices: prices, countsTokens: false)
-                    Self.accumulateFiniteCost(cost, into: &totalCost)
-                    try Self.addDailyEntries(
-                        modelName: modelName,
-                        data: modelData,
-                        prices: prices,
-                        daily: &daily,
-                        countsTokens: false)
-                }
+                    countsTokens: category.dailyTokens)
             }
         }
 
@@ -349,8 +295,18 @@ public enum MistralUsageFetcher {
 
     // MARK: - Private Helpers
 
-    private static func buildPriceIndex(_ prices: [MistralPrice]) -> [String: Double] {
-        var index: [String: Double] = [:]
+    /// Event type, zone, and tier distinguish otherwise equal billing units. Legacy tables can omit both
+    /// zone and tier; only that explicitly unqualified row is a fallback.
+    private struct PriceKey: Hashable {
+        let eventType: String?
+        let metric: String
+        let group: String
+        let apiZone: String?
+        let serviceTier: String?
+    }
+
+    private static func buildPriceIndex(_ prices: [MistralPrice]) -> [PriceKey: Double] {
+        var index: [PriceKey: Double] = [:]
         for price in prices {
             guard let metric = price.billingMetric,
                   let group = price.billingGroup,
@@ -358,7 +314,12 @@ public enum MistralUsageFetcher {
                   let value = Double(priceStr),
                   value.isFinite
             else { continue }
-            let key = "\(metric)::\(group)"
+            let key = PriceKey(
+                eventType: price.eventType,
+                metric: metric,
+                group: group,
+                apiZone: price.apiZone,
+                serviceTier: price.serviceTier)
             index[key] = value
         }
         return index
@@ -366,7 +327,7 @@ public enum MistralUsageFetcher {
 
     private static func aggregateModel(
         _ data: MistralModelUsageData,
-        prices: [String: Double],
+        prices: [PriceKey: Double],
         countsTokens: Bool) throws -> (tokens: TokenCounts, cost: Double)
     {
         var tokens = TokenCounts()
@@ -387,7 +348,7 @@ public enum MistralUsageFetcher {
     private static func addDailyEntries(
         modelName: String,
         data: MistralModelUsageData,
-        prices: [String: Double],
+        prices: [PriceKey: Double],
         daily: inout [String: DailyAccumulator],
         countsTokens: Bool) throws
     {
@@ -395,14 +356,18 @@ public enum MistralUsageFetcher {
             (.input, data.input), (.output, data.output), (.cached, data.cached),
         ]
         for (kind, entries) in lanes {
-            try self.addDaily(
-                entries: entries ?? [],
-                context: DailyEntryContext(
+            for entry in entries ?? [] {
+                guard let day = dayKey(from: entry.timestamp) else { continue }
+                let cost = Self.cost(for: entry, units: entry.valuePaid ?? entry.value ?? 0, prices: prices)
+                var accumulator = daily[day] ?? DailyAccumulator(day: day)
+                try accumulator.add(
+                    modelName: Self.displayModelName(modelName, entry: entry),
                     kind: kind,
-                    modelName: modelName,
-                    prices: prices,
-                    countsTokens: countsTokens),
-                daily: &daily)
+                    units: entry.value ?? entry.valuePaid ?? 0,
+                    cost: cost,
+                    countsTokens: countsTokens)
+                daily[day] = accumulator
+            }
         }
     }
 
@@ -412,29 +377,21 @@ public enum MistralUsageFetcher {
         case output
     }
 
-    private static func addDaily(
-        entries: [MistralUsageEntry],
-        context: DailyEntryContext,
-        daily: inout [String: DailyAccumulator]) throws
-    {
-        for entry in entries {
-            guard let day = dayKey(from: entry.timestamp) else { continue }
-            let units = entry.valuePaid ?? entry.value ?? 0
-            let cost = Self.cost(for: entry, units: units, prices: context.prices)
-            var accumulator = daily[day] ?? DailyAccumulator(day: day)
-            try accumulator.add(
-                modelName: Self.displayModelName(context.modelName, entry: entry),
-                kind: context.kind,
-                units: entry.value ?? entry.valuePaid ?? 0,
-                cost: cost,
-                countsTokens: context.countsTokens)
-            daily[day] = accumulator
-        }
-    }
-
-    private static func cost(for entry: MistralUsageEntry, units: Int, prices: [String: Double]) -> Double {
+    private static func cost(for entry: MistralUsageEntry, units: Int, prices: [PriceKey: Double]) -> Double {
         guard let metric = entry.billingMetric, let group = entry.billingGroup else { return 0 }
-        let cost = Double(units) * (prices["\(metric)::\(group)"] ?? 0)
+        let key = PriceKey(
+            eventType: entry.eventType,
+            metric: metric,
+            group: group,
+            apiZone: entry.apiZone,
+            serviceTier: entry.serviceTier)
+        let zonelessKey = PriceKey(
+            eventType: entry.eventType,
+            metric: metric,
+            group: group,
+            apiZone: nil,
+            serviceTier: nil)
+        let cost = Double(units) * (prices[key] ?? prices[zonelessKey] ?? 0)
         return cost.isFinite ? cost : 0
     }
 
@@ -463,13 +420,6 @@ public enum MistralUsageFetcher {
         }
         return nil
     }
-}
-
-private struct DailyEntryContext {
-    let kind: MistralUsageFetcher.TokenKind
-    let modelName: String
-    let prices: [String: Double]
-    let countsTokens: Bool
 }
 
 private struct TokenCounts {

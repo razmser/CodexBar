@@ -14,6 +14,11 @@ enum ProviderPluginHTTPResponse {
         let primary: URLRequest
         let optional: URLRequest?
         let retryPolicy: ProviderHTTPRetryPolicy
+        let optionalBudget: Duration?
+        let cookieJar: ProviderPluginCookieJar?
+        let primarySession: String?
+        let optionalSession: String?
+        let hidesResponseCookies: Bool
 
         init(
             rawURL: String,
@@ -22,8 +27,24 @@ enum ProviderPluginHTTPResponse {
             settings: [String: String],
             secrets: [String: String],
             manifest: ProviderPluginManifest,
-            enforcesUserResponsePolicy: Bool) throws
+            enforcesUserResponsePolicy: Bool,
+            redactionValues: ProviderPluginRedactionValues? = nil,
+            cookieJar: ProviderPluginCookieJar? = nil) throws
         {
+            self.cookieJar = cookieJar
+            self.hidesResponseCookies = manifest.cookiePolicy?.selectedProfile == true
+            self.primarySession = options["cookieSession"] as? String
+            let optionalOptions = (options["optionalRequest"] as? [String: Any])?["options"] as? [String: Any]
+            self.optionalSession = optionalOptions?["cookieSession"] as? String
+            Self.redactForm(options, into: redactionValues)
+            if let budget = options["optionalBudgetSeconds"] {
+                guard let number = budget as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+                      number.doubleValue.isFinite, (0...5).contains(number.doubleValue)
+                else { throw ProviderPluginError.http("optionalBudgetSeconds must be a number from 0 through 5") }
+                self.optionalBudget = .seconds(number.doubleValue)
+            } else {
+                self.optionalBudget = nil
+            }
             self.retryPolicy = try ProviderPluginHTTPResponse.retryPolicy(
                 options["retryPolicy"].map(JSONProviderPluginValue.init))
             self.primary = try ProviderPluginHTTPResponse.request(
@@ -33,28 +54,55 @@ enum ProviderPluginHTTPResponse {
                 settings: settings,
                 secrets: secrets,
                 manifest: manifest,
-                enforcesUserResponsePolicy: enforcesUserResponsePolicy)
-            if let optionalURL = options["optionalURL"] {
-                guard method == "GET", let optionalURL = optionalURL as? String else {
-                    throw ProviderPluginError.http("optionalURL requires a string URL and GET")
+                enforcesUserResponsePolicy: enforcesUserResponsePolicy,
+                cookieJar: cookieJar)
+            if let optional = options["optionalRequest"] {
+                guard method == "GET", let value = optional as? [String: Any],
+                      let url = value["url"] as? String, let optionalMethod = value["method"] as? String,
+                      optionalMethod == "GET" || optionalMethod == "POST",
+                      let optionalOptions = value["options"] as? [String: Any]
+                else {
+                    throw ProviderPluginError.http("optional request requires a GET primary and GET or POST options")
                 }
+                Self.redactForm(optionalOptions, into: redactionValues)
                 var request = try ProviderPluginHTTPResponse.request(
-                    rawURL: optionalURL,
-                    options: options,
-                    method: "GET",
+                    rawURL: url,
+                    options: optionalOptions,
+                    method: optionalMethod,
                     settings: settings,
                     secrets: secrets,
                     manifest: manifest,
-                    enforcesUserResponsePolicy: enforcesUserResponsePolicy)
+                    enforcesUserResponsePolicy: enforcesUserResponsePolicy,
+                    cookieJar: cookieJar)
                 request.timeoutInterval = min(request.timeoutInterval, 5)
                 self.optional = request
             } else {
                 self.optional = nil
             }
         }
+
+        func transport(_ base: any ProviderHTTPTransport, session: String?) -> any ProviderHTTPTransport {
+            guard let cookieJar, let session else { return base }
+            return ProviderPluginCookieTransport(base: base, jar: cookieJar, id: session)
+        }
+
+        private static func redactForm(_ options: [String: Any], into redactionValues: ProviderPluginRedactionValues?) {
+            if let form = options["form"] as? [String: String] {
+                for value in form.values {
+                    redactionValues?.insert(value)
+                    redactionValues?.insert(FormURLEncoding.encode(value))
+                    if let json = try? JSONSerialization.data(
+                        withJSONObject: value, options: [.fragmentsAllowed, .withoutEscapingSlashes]),
+                        let escaped = String(data: json, encoding: .utf8)
+                    {
+                        redactionValues?.insert(String(escaped.dropFirst().dropLast()))
+                    }
+                }
+            }
+        }
     }
 
-    private enum Completion: Sendable {
+    enum Completion: Sendable {
         case primary(ProviderHTTPResponse)
         case optional(ProviderHTTPResponse?)
         case budgetExpired
@@ -68,9 +116,9 @@ enum ProviderPluginHTTPResponse {
         responseSizeLimit: Int,
         enforcesUserResponsePolicy: Bool,
         rejectsNonSuccessResponses: Bool,
-        beforeAttempt: (@Sendable () async throws -> Void)?,
-        collectionBudget: Duration = .milliseconds(200)) async throws -> Payload
+        contextOptions: ProviderPluginContextOptions = .production) async throws -> Payload
     {
+        let collectionBudget = request.optionalBudget ?? contextOptions.optionalCollectionBudget
         let (starts, started) = AsyncStream<ContinuousClock.Instant>.makeStream(bufferingPolicy: .bufferingNewest(1))
         return try await withThrowingTaskGroup(of: Completion.self) { group in
             defer { group.cancelAll() }
@@ -78,10 +126,11 @@ enum ProviderPluginHTTPResponse {
                 defer { started.finish() }
                 return try await .primary(self.response(
                     for: request.primary,
-                    transport: transport,
+                    transport: request.transport(transport, session: request.primarySession),
                     retryPolicy: request.retryPolicy,
-                    beforeAttempt: {
-                        try await beforeAttempt?()
+                    contextOptions: contextOptions,
+                    beforeAttempt: { request in
+                        try await contextOptions.beforeHTTPAttempt?(request)
                         started.yield(.now)
                         started.finish()
                     }))
@@ -90,15 +139,16 @@ enum ProviderPluginHTTPResponse {
                 group.addTask {
                     await .optional(try? self.response(
                         for: optional,
-                        transport: transport,
+                        transport: request.transport(transport, session: request.optionalSession),
                         retryPolicy: .disabled,
-                        beforeAttempt: beforeAttempt))
+                        contextOptions: contextOptions,
+                        beforeAttempt: contextOptions.beforeHTTPAttempt))
                 }
                 group.addTask {
                     // Admission and scheduling waits belong to the overall fetch timeout.
                     var iterator = starts.makeAsyncIterator()
                     if let start = await iterator.next() {
-                        try await Task.sleep(until: start.advanced(by: collectionBudget), clock: .continuous)
+                        try await contextOptions.waitForOptionalDeadline(start, collectionBudget)
                     }
                     return .budgetExpired
                 }
@@ -115,6 +165,7 @@ enum ProviderPluginHTTPResponse {
                     optionalFinished = true
                 case .budgetExpired: budgetExpired = true
                 }
+                contextOptions.didCollectHTTPCompletion?(completion)
                 // After expiry, retain optional results only while the required request is still pending.
                 if let primary, optionalFinished || budgetExpired || !(200..<300).contains(primary.statusCode) {
                     break
@@ -128,7 +179,8 @@ enum ProviderPluginHTTPResponse {
                 responseSizeLimit: responseSizeLimit,
                 enforcesUserResponsePolicy: enforcesUserResponsePolicy,
                 rejectsNonSuccessResponses: rejectsNonSuccessResponses,
-                allowsRetry: request.retryPolicy.maxRetries == 0)
+                allowsRetry: request.retryPolicy.maxRetries == 0,
+                hidesResponseCookies: request.hidesResponseCookies)
             if request.optional != nil {
                 if let optional, (200..<300).contains(primary.statusCode) {
                     payload["optional"] = try? self.checkedPayload(
@@ -137,7 +189,8 @@ enum ProviderPluginHTTPResponse {
                         responseSizeLimit: responseSizeLimit,
                         enforcesUserResponsePolicy: enforcesUserResponsePolicy,
                         rejectsNonSuccessResponses: true,
-                        allowsRetry: false)
+                        allowsRetry: false,
+                        hidesResponseCookies: request.hidesResponseCookies)
                 }
                 if payload["optional"] == nil { payload["optional"] = NSNull() }
             }
@@ -152,7 +205,8 @@ enum ProviderPluginHTTPResponse {
         responseSizeLimit: Int,
         enforcesUserResponsePolicy: Bool,
         rejectsNonSuccessResponses: Bool,
-        allowsRetry: Bool) throws -> [String: Any]
+        allowsRetry: Bool,
+        hidesResponseCookies: Bool) throws -> [String: Any]
     {
         guard response.data.count <= responseSizeLimit else {
             throw ProviderPluginError.http("response exceeded the \(responseSizeLimit)-byte limit")
@@ -166,7 +220,7 @@ enum ProviderPluginHTTPResponse {
         {
             throw ProviderPluginError.http("compressed responses are not allowed")
         }
-        return try self.payload(response, wantsJSON: wantsJSON)
+        return try self.payload(response, wantsJSON: wantsJSON, hidesResponseCookies: hidesResponseCookies)
     }
 
     // swiftlint:disable:next function_parameter_count
@@ -177,7 +231,8 @@ enum ProviderPluginHTTPResponse {
         settings: [String: String],
         secrets: [String: String],
         manifest: ProviderPluginManifest,
-        enforcesUserResponsePolicy: Bool) throws -> URLRequest
+        enforcesUserResponsePolicy: Bool,
+        cookieJar: ProviderPluginCookieJar? = nil) throws -> URLRequest
     {
         guard let url = URL(string: rawURL) else {
             throw ProviderPluginError.networkPolicy("request URL is invalid")
@@ -194,12 +249,7 @@ enum ProviderPluginHTTPResponse {
         var request = URLRequest(url: url)
         request.httpMethod = method
         request.timeoutInterval = try Self.timeoutSeconds(options)
-        if method == "POST" {
-            guard let bodyJSON = options["bodyJSON"] as? String else {
-                throw ProviderPluginError.http("POST JSON body is missing")
-            }
-            request.httpBody = Data(bodyJSON.utf8)
-        }
+        if method == "POST" { request.httpBody = try Self.postBody(options) }
         if let headers = options["headers"] as? [String: Any] {
             for (name, rawValue) in headers {
                 guard let value = rawValue as? String else {
@@ -217,8 +267,10 @@ enum ProviderPluginHTTPResponse {
         if enforcesUserResponsePolicy {
             request.setValue("identity", forHTTPHeaderField: "Accept-Encoding")
         }
-        if method == "POST" {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if method == "POST", request.value(forHTTPHeaderField: "Content-Type") == nil {
+            request.setValue(
+                options["form"] == nil ? "application/json" : "application/x-www-form-urlencoded",
+                forHTTPHeaderField: "Content-Type")
         }
         if let auth = manifest.auth {
             var secretName = auth.secret
@@ -243,35 +295,53 @@ enum ProviderPluginHTTPResponse {
             }
             request.setValue(value, forHTTPHeaderField: auth.header)
         }
+        try ProviderPluginCookieJar.authenticate(
+            &request, sessionID: options["cookieSession"], required: manifest.usesCookieJar, jar: cookieJar)
         return request
+    }
+
+    private static func postBody(_ options: [String: Any]) throws -> Data {
+        if let form = options["form"] {
+            guard let fields = form as? [String: String], options["bodyJSON"] == nil, options["body"] == nil else {
+                throw ProviderPluginError.http("POST form requires a string-to-string map and no JSON body")
+            }
+            return FormURLEncoding.body(fields)
+        }
+        guard let bodyJSON = options["bodyJSON"] as? String else {
+            throw ProviderPluginError.http("POST JSON body is missing")
+        }
+        return Data(bodyJSON.utf8)
     }
 
     private static func timeoutSeconds(_ options: [String: Any]) throws -> TimeInterval {
         guard let value = options["timeoutSeconds"] else { return 15 }
-        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID() else {
+        guard let number = value as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+              number.doubleValue.isFinite, (1...90).contains(number.doubleValue)
+        else {
             throw ProviderPluginError.http("timeoutSeconds must be a number from 1 through 90")
         }
-        let seconds = number.doubleValue
-        guard seconds.isFinite, (1...90).contains(seconds) else {
-            throw ProviderPluginError.http("timeoutSeconds must be a number from 1 through 90")
-        }
-        return seconds
+        return number.doubleValue
     }
 
     static func response(
         for request: URLRequest,
         transport: any ProviderHTTPTransport,
         retryPolicy: ProviderHTTPRetryPolicy,
-        beforeAttempt: (@Sendable () async throws -> Void)? = nil) async throws -> ProviderHTTPResponse
+        contextOptions: ProviderPluginContextOptions = .production,
+        beforeAttempt: (@Sendable (URLRequest) async throws -> Void)? = nil) async throws -> ProviderHTTPResponse
     {
         let bounded = ProviderHTTPTransportHandler { request in
             try Task.checkCancellation()
             let (starts, started) = AsyncStream<ContinuousClock.Instant>.makeStream()
+            let cancellation = AdmissionCancellation()
             let task = Task {
                 defer { started.finish() }
-                try await beforeAttempt?()
+                try cancellation.check()
                 try Task.checkCancellation()
+                try await beforeAttempt?(request)
                 started.yield(.now)
+                try cancellation.check()
+                try Task.checkCancellation()
                 return try await transport.data(for: request)
             }
             return try await withTaskCancellationHandler {
@@ -280,18 +350,47 @@ enum ProviderPluginHTTPResponse {
                 let startedAt = await iterator.next()
                 try Task.checkCancellation()
                 guard let startedAt else { return try await task.value }
-                let deadline = startedAt.advanced(by: .seconds(request.timeoutInterval))
-                let remaining = ContinuousClock.now.duration(to: deadline)
-                return switch await BoundedTaskJoin(sourceTask: task).value(joinGrace: remaining) {
-                case let .value(response): response
-                case let .failure(error): throw error
-                case .timedOut: throw URLError(.timedOut)
+                let budget = Duration.seconds(request.timeoutInterval)
+                let sleep = BoundedTaskJoinTiming.sleep
+                let remaining = contextOptions.waitForHTTPDeadline == nil
+                    ? ContinuousClock.now.duration(to: startedAt.advanced(by: budget)) : budget
+                let wait: @Sendable (Duration) async throws -> Void = { _ in
+                    if let wait = contextOptions.waitForHTTPDeadline {
+                        try await wait(startedAt, budget)
+                    } else {
+                        try await sleep(remaining)
+                    }
+                }
+                return try await BoundedTaskJoinTiming.$sleep.withValue(wait) {
+                    switch await BoundedTaskJoin(sourceTask: task).value(joinGrace: remaining) {
+                    case let .value(response): response
+                    case let .failure(error): throw error
+                    case .timedOut: throw URLError(.timedOut)
+                    }
                 }
             } onCancel: {
-                task.cancel()
+                cancellation.cancel()
+                // A transport cancellation handler can block; don't hold the caller's
+                // cancellation path or task-group coordinator while requesting it.
+                DispatchQueue.global().async { task.cancel() }
             }
         }
-        return try await bounded.response(for: request, retryPolicy: retryPolicy)
+        return try await ProviderHTTPRetryTiming.$sleep.withValue(contextOptions.sleepBeforeRetry) {
+            try await bounded.response(for: request, retryPolicy: retryPolicy)
+        }
+    }
+
+    private final class AdmissionCancellation: @unchecked Sendable {
+        private let lock = NSLock()
+        private var cancelled = false
+
+        func cancel() {
+            self.lock.withLock { self.cancelled = true }
+        }
+
+        func check() throws {
+            if self.lock.withLock({ self.cancelled }) { throw CancellationError() }
+        }
     }
 
     struct StatusFailure: LocalizedError {
@@ -321,6 +420,9 @@ enum ProviderPluginHTTPResponse {
         transportErrors: TransportErrors? = nil) -> [String: Any]
     {
         var payload: [String: Any] = ["message": message]
+        if let classified = error as? ProviderFetchClassifiedError {
+            payload["failureKind"] = classified.kind.rawValue
+        }
         if let failure = error as? StatusFailure {
             payload["status"] = failure.response.statusCode
             payload["transportClass"] = "http"
@@ -365,10 +467,14 @@ enum ProviderPluginHTTPResponse {
         }
     }
 
-    static func payload(_ response: ProviderHTTPResponse, wantsJSON: Bool) throws -> [String: Any] {
+    static func payload(_ response: ProviderHTTPResponse, wantsJSON: Bool, hidesResponseCookies: Bool = false)
+        throws -> [String: Any]
+    {
         var headers: [String: String] = [:]
         for (key, value) in response.response.allHeaderFields {
-            headers[String(describing: key).lowercased()] = String(describing: value)
+            let name = String(describing: key).lowercased()
+            if hidesResponseCookies, ["cookie", "set-cookie", "set-cookie2"].contains(name) { continue }
+            headers[name] = String(describing: value)
         }
         var payload: [String: Any] = [
             "status": response.statusCode,

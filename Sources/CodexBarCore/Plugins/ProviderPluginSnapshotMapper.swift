@@ -37,7 +37,8 @@ enum ProviderPluginSnapshotMapper {
     static func map(
         _ value: any ProviderPluginValue,
         provider: ProviderInstanceID,
-        now: Date = Date()) throws -> UsageSnapshot
+        now: Date = Date(),
+        percentPolicy: ProviderPluginPercentPolicy = .clamp) throws -> UsageSnapshot
     {
         guard value.isObject, !value.isArray, !value.isNull else {
             throw ProviderPluginError.invalidSnapshot("fetchUsage must resolve to an object")
@@ -47,19 +48,21 @@ enum ProviderPluginSnapshotMapper {
             value,
             allowed: [
                 "primary", "secondary", "tertiary", "extraWindows", "cost", "costUsage", "details",
-                "identity",
+                "identity", "iconProvider", "menuBarItems",
                 "subscriptionRenewsAt", "subscriptionExpiresAt", "dataConfidence", "empty",
             ],
             path: "usage")
 
-        let primary = try self.window(value, property: "primary")
-        let secondary = try self.window(value, property: "secondary")
-        let tertiary = try self.window(value, property: "tertiary")
-        let extraRateWindows = try self.extraWindows(value)
+        let primary = try self.window(value, property: "primary", percentPolicy: percentPolicy)
+        let secondary = try self.window(value, property: "secondary", percentPolicy: percentPolicy)
+        let tertiary = try self.window(value, property: "tertiary", percentPolicy: percentPolicy)
+        let extraRateWindows = try self.extraWindows(value, percentPolicy: percentPolicy)
         let providerCost = try self.cost(value, now: now)
         let costUsage = try self.costUsage(value)
         let details = try self.details(value)
         let identity = try self.identity(value, provider: provider)
+        let iconProvider = try self.iconProvider(value)
+        let menuBarItems = try self.menuBarItems(value)
         let subscriptionRenewsAt = try self.optionalDate(value, property: "subscriptionRenewsAt")
         let subscriptionExpiresAt = try self.optionalDate(value, property: "subscriptionExpiresAt")
         let dataConfidence = try self.dataConfidence(value)
@@ -87,11 +90,38 @@ enum ProviderPluginSnapshotMapper {
             providerCost: providerCost,
             costUsage: costUsage,
             details: details,
+            iconProvider: iconProvider,
+            menuBarItems: menuBarItems,
             subscriptionExpiresAt: subscriptionExpiresAt,
             subscriptionRenewsAt: subscriptionRenewsAt,
             updatedAt: now,
             identity: identity,
             dataConfidence: dataConfidence)
+    }
+
+    private static func iconProvider(_ root: any ProviderPluginValue) throws -> UsageProvider? {
+        guard let value = root.property("iconProvider"), !value.isUndefined, !value.isNull else { return nil }
+        guard value.isString, let provider = UsageProvider(rawValue: value.stringValue()) else {
+            throw ProviderPluginError.invalidSnapshot("iconProvider must be a built-in provider ID")
+        }
+        return provider
+    }
+
+    private static func menuBarItems(_ root: any ProviderPluginValue) throws -> [ProviderMenuBarItem] {
+        guard let value = root.property("menuBarItems"), !value.isUndefined, !value.isNull else { return [] }
+        guard value.isArray else { throw ProviderPluginError.invalidSnapshot("menuBarItems must be an array") }
+        let count = try self.boundedArrayCount(value, maximum: ProviderMenuBarItem.maximumItems, path: "menuBarItems")
+        return try (0..<count).map { index in
+            let path = "menuBarItems[\(index)]"
+            guard let item = value.element(at: index), item.isObject, !item.isArray else {
+                throw ProviderPluginError.invalidSnapshot("\(path) must be an object")
+            }
+            try self.object(item, allowed: ["title", "iconProvider", "windowID"], path: path)
+            return try ProviderMenuBarItem(
+                title: self.requiredDetailString(item, property: "title", path: path),
+                iconProvider: self.iconProvider(item),
+                windowID: self.optionalDetailString(item, property: "windowID", path: path))
+        }
     }
 
     private static func hasMeaningfulIdentity(_ identity: ProviderIdentitySnapshot?) -> Bool {
@@ -143,6 +173,7 @@ enum ProviderPluginSnapshotMapper {
                     value: self.requiredDetailString(row, property: "value", path: rowPath),
                     secondaryValue: self.optionalDetailString(row, property: "secondaryValue", path: rowPath),
                     progress: self.detailProgress(row, path: rowPath),
+                    severity: self.detailSeverity(row, path: rowPath),
                     usageValue: self.optionalFiniteNumber(row, property: "usageValue", path: rowPath))
             }
             let chart = try self.detailChart(section, path: path)
@@ -150,15 +181,32 @@ enum ProviderPluginSnapshotMapper {
         }
     }
 
+    private static func detailSeverity(
+        _ row: any ProviderPluginValue,
+        path: String) throws -> ProviderDetailSection.Row.Severity?
+    {
+        guard let value = row.property("severity"), !value.isUndefined, !value.isNull else { return nil }
+        guard value.isString, let severity = ProviderDetailSection.Row.Severity(rawValue: value.stringValue()) else {
+            throw ProviderPluginError.invalidSnapshot("\(path).severity must be normal, warning, or critical")
+        }
+        return severity
+    }
+
     private static func detailProgress(
         _ row: any ProviderPluginValue,
         path: String) throws -> ProviderDetailSection.Row.Progress?
     {
+        // Pace is validated even without progress so a malformed field never passes silently;
+        // without progress there is no bar to mark, so it is then dropped.
+        let pace = try self.optionalFiniteNumber(row, property: "pace", path: path)
+        if let pace, !(0...1).contains(pace) {
+            throw ProviderPluginError.invalidSnapshot("\(path).pace must be between 0 and 1")
+        }
         guard let fraction = try self.optionalFiniteNumber(row, property: "progress", path: path) else { return nil }
         guard (0...1).contains(fraction) else {
             throw ProviderPluginError.invalidSnapshot("\(path).progress must be between 0 and 1")
         }
-        return try ProviderDetailSection.Row.Progress(used: fraction, total: 1)
+        return try ProviderDetailSection.Row.Progress(used: fraction, total: 1, expectedUsed: pace)
     }
 
     private static func detailChart(
@@ -226,30 +274,47 @@ enum ProviderPluginSnapshotMapper {
         return string.isEmpty ? nil : string
     }
 
-    private static func window(_ root: any ProviderPluginValue, property: String) throws -> RateWindow? {
+    private static func window(
+        _ root: any ProviderPluginValue,
+        property: String,
+        percentPolicy: ProviderPluginPercentPolicy) throws -> RateWindow?
+    {
         guard let value = root.property(property), !value.isUndefined, !value.isNull else { return nil }
-        return try self.window(value, path: property)
+        return try self.window(value, path: property, percentPolicy: percentPolicy)
     }
 
-    private static func window(_ value: any ProviderPluginValue, path: String) throws -> RateWindow {
+    private static func window(
+        _ value: any ProviderPluginValue,
+        path: String,
+        percentPolicy: ProviderPluginPercentPolicy) throws -> RateWindow
+    {
         guard value.isObject, !value.isArray else {
             throw ProviderPluginError.invalidSnapshot("\(path) must be an object")
         }
         let rawPercent = try self.requiredFiniteNumber(value, property: "usedPercent", path: path)
-        let usedPercent = min(100, max(0, rawPercent))
+        let usedPercent = percentPolicy.map(rawPercent)
         let windowMinutes = try self.optionalPositiveInteger(value, property: "windowMinutes", path: path)
         let resetsAt = try self.optionalDate(value, property: "resetsAt", path: path)
         let resetDescription = try self.optionalString(value, property: "resetDescription", path: path)
         let nextRegenPercent = try self.optionalFiniteNumber(value, property: "nextRegenPercent", path: path)
-        return RateWindow(
+        let quotaLimit = try self.optionalFiniteNumber(value, property: "quotaLimit", path: path)
+        if let quotaLimit, quotaLimit <= 0 {
+            throw ProviderPluginError.invalidSnapshot("\(path).quotaLimit must be positive")
+        }
+        return try RateWindow(
             usedPercent: usedPercent,
             windowMinutes: windowMinutes,
             resetsAt: resetsAt,
             resetDescription: resetDescription,
-            nextRegenPercent: nextRegenPercent.map { min(100, max(0, $0)) })
+            quotaLimit: quotaLimit,
+            quotaUnit: self.optionalString(value, property: "quotaUnit", path: path),
+            nextRegenPercent: nextRegenPercent.map { min(100, max(0, $0)) },
+            title: self.optionalString(value, property: "title", path: path))
     }
 
-    private static func extraWindows(_ root: any ProviderPluginValue) throws -> [NamedRateWindow]? {
+    private static func extraWindows(
+        _ root: any ProviderPluginValue, percentPolicy: ProviderPluginPercentPolicy) throws -> [NamedRateWindow]?
+    {
         guard let value = root.property("extraWindows"), !value.isUndefined, !value.isNull else { return nil }
         guard value.isArray else {
             throw ProviderPluginError.invalidSnapshot("extraWindows must be an array")
@@ -265,7 +330,8 @@ enum ProviderPluginSnapshotMapper {
             let windowValue = item.property("window")
             let window = try self.window(
                 windowValue?.isObject == true && windowValue?.isNull == false ? windowValue! : item,
-                path: "\(path).window")
+                path: "\(path).window",
+                percentPolicy: percentPolicy)
             var usageKnown = true
             if let value = item.property("usageKnown"), !value.isUndefined {
                 guard value.isBoolean else {

@@ -1,11 +1,16 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 struct ProviderPluginOptionalRequestTests {
+    @Test
+    func `production optional collection budget stays at 200 milliseconds`() {
+        #expect(ProviderPluginContextOptions.production.optionalCollectionBudget == .milliseconds(200))
+    }
+
     @Test(arguments: BundledPluginTestSupport.engines)
     func `both origins are validated before either request is sent`(engine: ProviderPluginEngineKind) async throws {
         let runtime = try Self.runtime(engine: engine, optionalURL: "https://undeclared.test/optional") { _ in
@@ -44,26 +49,59 @@ struct ProviderPluginOptionalRequestTests {
         await #expect(throws: ProviderPluginError.self) { _ = try await runtime.fetchUsage() }
     }
 
-    @Test(arguments: BundledPluginTestSupport.engines)
+    @Test(.timeLimit(.minutes(1)), arguments: BundledPluginTestSupport.engines)
     func `slow primary keeps a secondary that completed after the collection budget`(
         engine: ProviderPluginEngineKind) async throws
     {
-        let runtime = try Self.runtime(engine: engine) { request in
-            try await Task.sleep(for: request.url?.path == "/primary" ? .seconds(2) : .seconds(1))
+        let (budget, budgetExpired) = AsyncStream<Void>.makeStream()
+        let (optional, optionalCollected) = AsyncStream<Void>.makeStream()
+        defer {
+            budgetExpired.finish()
+            optionalCollected.finish()
+        }
+        let options = ProviderPluginContextOptions(
+            optionalRequestTimeoutSeconds: nil,
+            waitForOptionalDeadline: { _, duration in
+                #expect(duration == .milliseconds(200))
+            },
+            beforeHTTPAttempt: { request in
+                if request.url?.path == "/optional" {
+                    var iterator = budget.makeAsyncIterator()
+                    #expect(await iterator.next() != nil)
+                }
+            },
+            didCollectHTTPCompletion: { completion in
+                switch completion {
+                case .budgetExpired: budgetExpired.yield()
+                case .optional: optionalCollected.yield()
+                case .primary: break
+                }
+            })
+        let runtime = try Self.runtime(engine: engine, contextOptions: options) { request in
+            if request.url?.path == "/primary" {
+                var iterator = optional.makeAsyncIterator()
+                #expect(await iterator.next() != nil)
+            }
             return try Self.response(request, body: "ready")
         }
         #expect(try await runtime.fetchUsage().identity?.loginMethod == "ready")
     }
 
-    @Test
+    @Test(.timeLimit(.minutes(1)))
     func `slow primary does not receive a fresh collection budget`() async throws {
-        // Scale the shared host budget and both delays together, keeping a full second between events.
+        let deadlines = RequestCalls()
+        let (budget, budgetExpired) = AsyncStream<Void>.makeStream()
+        let (pending, release) = AsyncStream<Void>.makeStream()
+        defer {
+            budgetExpired.finish()
+            release.finish()
+        }
         let manifest = try Self.runtime(engine: .quickJS) { request in
             try Self.response(request, body: "unused")
         }.manifest
         let request = try ProviderPluginHTTPResponse.Request(
             rawURL: "https://example.test/primary",
-            options: ["optionalURL": "https://example.test/optional"],
+            options: ["optionalRequest": ["url": "https://example.test/optional", "method": "GET", "options": [:]]],
             method: "GET",
             settings: [:],
             secrets: [:],
@@ -72,65 +110,119 @@ struct ProviderPluginOptionalRequestTests {
         let payload = try await ProviderPluginHTTPResponse.fetch(
             request,
             transport: ProviderHTTPTransportHandler { request in
-                try await Task.sleep(for: request.url?.path == "/primary" ? .seconds(3) : .seconds(4))
+                #expect(request.url?.path == "/primary")
+                var iterator = budget.makeAsyncIterator()
+                #expect(await iterator.next() != nil)
                 return try Self.response(request, body: "late")
             },
             wantsJSON: false,
             responseSizeLimit: 1024,
             enforcesUserResponsePolicy: true,
             rejectsNonSuccessResponses: false,
-            beforeAttempt: nil,
-            collectionBudget: .seconds(2))
+            contextOptions: ProviderPluginContextOptions(
+                optionalRequestTimeoutSeconds: nil,
+                waitForOptionalDeadline: { _, duration in
+                    deadlines.start()
+                    #expect(duration == .milliseconds(200))
+                },
+                beforeHTTPAttempt: { request in
+                    // Keep the independent request timer from substituting for collection expiry.
+                    if request.url?.path == "/optional" {
+                        for await _ in pending {}
+                        try Task.checkCancellation()
+                    }
+                },
+                didCollectHTTPCompletion: { completion in
+                    if case .budgetExpired = completion { budgetExpired.yield() }
+                }))
         #expect(payload.value["optional"] is NSNull)
+        #expect(deadlines.counts.0 == 1)
     }
 
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `caller cancellation reaches both requests`(engine: ProviderPluginEngineKind) async throws {
-        let calls = RequestCalls()
-        let runtime = try Self.runtime(engine: engine) { request in
-            calls.start()
-            do { try await Task.sleep(for: .seconds(30)) } catch {
-                calls.cancel()
-                throw error
-            }
-            return try Self.response(request, body: "unexpected")
-        }
-        let task = Task { try await runtime.fetchUsage() }
-        let deadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while calls.counts.0 < 2, ContinuousClock.now < deadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(calls.counts.0 == 2)
-        task.cancel()
-        await #expect(throws: CancellationError.self) { _ = try await task.value }
-        let cancelledDeadline = ContinuousClock.now.advanced(by: .seconds(10))
-        while calls.counts.1 < 2, ContinuousClock.now < cancelledDeadline {
-            try await Task.sleep(for: .milliseconds(10))
-        }
-        #expect(calls.counts.1 == 2)
-    }
-
-    @Test(arguments: BundledPluginTestSupport.engines)
-    func `optional transport ignoring cancellation cannot hold the result`(
-        engine: ProviderPluginEngineKind) async throws
+    @Test(.timeLimit(.minutes(1)), arguments: BundledPluginTestSupport.engines, [false, true])
+    func `caller cancellation reaches both requests`(
+        engine: ProviderPluginEngineKind, waitingForAdmission: Bool) async throws
     {
-        let calls = RequestCalls()
+        try await ProviderPluginCancellationTestSupport.checkCallerCancellation(
+            engine: engine, optionalMethod: "GET", waitingForAdmission: waitingForAdmission)
+    }
+
+    @Test(.timeLimit(.minutes(1)), arguments: BundledPluginTestSupport.engines, [false, true])
+    func `optional transport ignoring cancellation cannot hold the result`(
+        engine: ProviderPluginEngineKind, waitingForAdmission: Bool) async throws
+    {
+        let (starts, started) = AsyncStream<Void>.makeStream()
         let (release, continuation) = AsyncStream<Void>.makeStream()
-        defer { continuation.finish() }
-        let runtime = try Self.runtime(engine: engine) { request in
-            calls.start()
-            if request.url?.path == "/optional" {
+        let (cancellations, cancelled) = AsyncStream<Void>.makeStream()
+        defer {
+            started.finish()
+            continuation.finish()
+            cancelled.finish()
+        }
+        let holdOptional: @Sendable () async -> Void = {
+            await withTaskCancellationHandler {
+                started.yield()
                 // An independent task deliberately prevents caller cancellation from releasing this transport.
                 await Task.detached { for await _ in release {} }.value
+            } onCancel: {
+                cancelled.yield()
             }
+        }
+        let options = ProviderPluginContextOptions(
+            optionalRequestTimeoutSeconds: nil,
+            waitForOptionalDeadline: { _, budget in
+                #expect(budget == .milliseconds(200))
+                var iterator = starts.makeAsyncIterator()
+                #expect(await iterator.next() != nil)
+            },
+            beforeHTTPAttempt: { request in
+                // Before admission, the independent five-second request timer cannot mask a broken collection deadline.
+                if waitingForAdmission, request.url?.path == "/optional" { await holdOptional() }
+            })
+        let runtime = try Self.runtime(engine: engine, contextOptions: options) { request in
+            if !waitingForAdmission, request.url?.path == "/optional" { await holdOptional() }
             return try Self.response(request, body: "late")
         }
-        let task = Task { try await runtime.fetchUsage() }
+        let task = Task {
+            let usage = try await runtime.fetchUsage()
+            var iterator = cancellations.makeAsyncIterator()
+            #expect(await iterator.next() != nil)
+            return usage
+        }
+        defer { task.cancel() }
         switch await BoundedTaskJoin(sourceTask: task).value(joinGrace: .seconds(10)) {
         case let .value(usage):
             #expect(usage.identity?.loginMethod == "none")
-            #expect(try #require(calls.elapsed) < .seconds(1))
         case .failure, .timedOut: Issue.record("Optional transport held the primary result until release")
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `bounded request join cancels without waiting for an uncooperative transport or its timeout`() async {
+        let (starts, started) = AsyncStream<Void>.makeStream()
+        let (pending, release) = AsyncStream<Void>.makeStream()
+        defer {
+            started.finish()
+            release.finish()
+        }
+        let transport = Task<Void, Error> {
+            started.yield()
+            await Task.detached { for await _ in pending {} }.value
+        }
+        // Exercise the post-admission join directly so cancellation cannot win at an earlier admission check.
+        let task = Task<BoundedTaskJoinOutcome<Void>, Error> {
+            await BoundedTaskJoin(sourceTask: transport).value(joinGrace: .seconds(60))
+        }
+        defer {
+            task.cancel()
+            transport.cancel()
+        }
+        var iterator = starts.makeAsyncIterator()
+        #expect(await iterator.next() != nil)
+        task.cancel()
+        switch await BoundedTaskJoin(sourceTask: task).value(joinGrace: .seconds(10)) {
+        case let .value(.failure(error)): #expect(error is CancellationError)
+        case .value, .failure, .timedOut: Issue.record("Request cancellation waited for the transport or its timeout")
         }
     }
 
@@ -138,6 +230,7 @@ struct ProviderPluginOptionalRequestTests {
         engine: ProviderPluginEngineKind,
         optionalURL: String = "https://example.test/optional",
         limit: Int = 1024,
+        contextOptions: ProviderPluginContextOptions = BundledPluginTestSupport.contextOptions,
         handler: @escaping @Sendable (URLRequest) async throws -> (Data, URLResponse)) throws -> ProviderPluginRuntime
     {
         try ProviderPluginRuntime(
@@ -151,10 +244,13 @@ struct ProviderPluginOptionalRequestTests {
               }
             });
             """,
+            resourceBundle: CodexBarCoreResources.bundle,
             transport: ProviderHTTPTransportHandler(handler),
+            timeout: BundledPluginTestSupport.timeout,
             responseSizeLimit: limit,
             enforcesUserResponsePolicy: true,
             allowsDynamicID: true,
+            contextOptions: contextOptions,
             engine: engine)
     }
 
@@ -175,11 +271,6 @@ struct ProviderPluginOptionalRequestTests {
     private final class RequestCalls: @unchecked Sendable {
         private let lock = NSLock()
         private var started = 0
-        private var startedAt: ContinuousClock.Instant?
-        var elapsed: Duration? {
-            self.lock.withLock { self.startedAt?.duration(to: .now) }
-        }
-
         private var cancelled = 0
         var counts: (Int, Int) {
             self.lock.withLock { (self.started, self.cancelled) }
@@ -187,7 +278,6 @@ struct ProviderPluginOptionalRequestTests {
 
         func start() {
             self.lock.withLock {
-                self.startedAt = self.startedAt ?? .now
                 self.started += 1
             }
         }

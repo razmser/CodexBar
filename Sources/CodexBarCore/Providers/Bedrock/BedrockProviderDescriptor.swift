@@ -48,7 +48,7 @@ public enum BedrockProviderDescriptor {
             branding: ProviderBranding(
                 iconStyle: .init(provider: .bedrock),
                 iconResourceName: "ProviderIcon-bedrock",
-                color: ProviderColor(red: 1, green: 0.6, blue: 0),
+                color: ProviderColor(hex: 0x01A88D),
                 confettiPalette: [
                     ProviderColor(hex: 0x01A88D),
                     ProviderColor(hex: 0x232F3E),
@@ -133,11 +133,14 @@ struct BedrockAPIFetchStrategy: ProviderFetchStrategy {
     func fetch(_ context: ProviderFetchContext) async throws -> ProviderFetchResult {
         let resolved = try await BedrockCredentialResolver.resolve(environment: context.env)
         let budget = BedrockSettingsReader.budget(environment: context.env)
+        // CLI/serve usage stays fresh without authorizing interactive prompts.
         let usage = try await BedrockUsageFetcher.fetchUsage(
             credentials: resolved.credentials,
             region: resolved.region,
             budget: budget,
-            environment: context.env)
+            environment: context.env,
+            cache: context.runtime == .app && context.env[BedrockSettingsReader.apiURLKey] == nil
+                ? .shared : nil)
         return self.makeResult(
             usage: usage.toUsageSnapshot(),
             sourceLabel: "api")
