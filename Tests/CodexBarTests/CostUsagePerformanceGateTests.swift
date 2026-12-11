@@ -140,11 +140,14 @@ struct CostUsagePerformanceGateTests {
         var options = Self.options(env: env)
         options.refreshMinIntervalSeconds = 0
 
+        let changedFile = try #require(fileURLs.first)
+        // A Date round-trip rounds this mtime into the next millisecond, invalidating the warm-cache fixture.
+        let timestamp = timespec(tv_sec: Int(day.timeIntervalSince1970), tv_nsec: 123_999_999)
+        var fileTimes = [timestamp, timestamp]
+        try #require(utimensat(AT_FDCWD, changedFile.path, &fileTimes, 0) == 0)
+        let originalMetadata = CostUsageScanner.codexFileMetadata(fileURL: changedFile)
         let cold = Self.report(day: day, now: day, options: options)
 
-        let changedFile = try #require(fileURLs.first)
-        let originalAttributes = try FileManager.default.attributesOfItem(atPath: changedFile.path)
-        let originalModificationDate = try #require(originalAttributes[.modificationDate] as? Date)
         let original = try String(contentsOf: changedFile, encoding: .utf8)
         let modified = original.replacingOccurrences(
             of: #""input_tokens":100,"#,
@@ -152,13 +155,19 @@ struct CostUsagePerformanceGateTests {
         #expect(modified != original)
         #expect(modified.utf8.count == original.utf8.count)
         try modified.write(to: changedFile, atomically: false, encoding: .utf8)
-        try FileManager.default.setAttributes(
-            [.modificationDate: originalModificationDate],
-            ofItemAtPath: changedFile.path)
+        try #require(utimensat(AT_FDCWD, changedFile.path, &fileTimes, 0) == 0)
 
+        let restoredMetadata = CostUsageScanner.codexFileMetadata(fileURL: changedFile)
+        #expect(restoredMetadata.mtimeUnixMs == originalMetadata.mtimeUnixMs)
+        #expect(restoredMetadata.fileId == originalMetadata.fileId)
+        #expect(restoredMetadata.size == originalMetadata.size)
+        let recorder = CostUsageScanner.CodexScanWorkRecorder()
+        options.codexScanWorkRecorderForTesting = recorder
         let warm = Self.report(day: day, now: day, options: options)
 
         #expect(cold.data.count == 1)
+        #expect(cold.data.first?.totalTokens == 880)
+        #expect(recorder.snapshot().usageRowsProcessed == 0)
         #expect(warm.data.first?.totalTokens == cold.data.first?.totalTokens)
     }
 
@@ -704,6 +713,16 @@ struct CostUsagePerformanceGateTests {
         #expect(offsets.last == metadata.size)
         #expect(report?.summary?.totalTokens == baseline.summary?.totalTokens)
         #expect(report?.data.map(\.totalTokens) == baseline.data.map(\.totalTokens))
+
+        // A completed oversized file must survive ordinary warm refreshes.
+        for _ in 0..<3 {
+            let warm = Self.report(day: day, now: day, options: options)
+            let cached = try #require(CostUsageStoreAccess.read(
+                cacheRoot: env.cacheRoot, home: env.codexStoreHome).files.values.first)
+            #expect(cached.codexScanComplete == true)
+            #expect(cached.parsedBytes == metadata.size)
+            #expect(warm.summary?.totalTokens == baseline.summary?.totalTokens)
+        }
     }
 
     @Test
@@ -1189,6 +1208,13 @@ struct CostUsagePerformanceGateTests {
         #expect(sawPartialRecord)
         #expect(zip(offsets, offsets.dropFirst()).allSatisfy { $0 < $1 })
         #expect(report?.summary?.totalTokens == baseline.summary?.totalTokens)
+        for _ in 0..<3 {
+            let warm = Self.report(day: day, now: day, options: options)
+            let cached = try #require(CostUsageStoreAccess.read(
+                cacheRoot: env.cacheRoot, home: env.codexStoreHome).files.values.first)
+            #expect(cached.codexScanComplete == true)
+            #expect(warm.summary?.totalTokens == baseline.summary?.totalTokens)
+        }
     }
 
     @Test

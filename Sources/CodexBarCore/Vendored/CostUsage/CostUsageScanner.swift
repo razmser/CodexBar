@@ -183,6 +183,7 @@ enum CostUsageScanner {
         /// provenance-labelled regardless.
         var includeOpenCodeLocalHistory = false
         var claudeProjectsRoots: [URL]?
+        var claudeCostDeclarations: [ClaudeCostDeclaration] = []
         var cacheRoot: URL?
         var codexTraceDatabaseURL: URL?
         var codexScanBudgetForTesting: CodexScanBudget?
@@ -394,14 +395,26 @@ enum CostUsageScanner {
     }
 
     enum CodexNativePricingTier: Codable, Equatable {
-        case standard, priority, unknown
+        case standard, priority, ultrafast, unknown
 
         init(from decoder: Decoder) throws {
-            self = try decoder.singleValueContainer().decode(Bool.self) ? .priority : .standard
+            let container = try decoder.singleValueContainer()
+            if let value = try? container.decode(Bool.self) {
+                self = value ? .priority : .standard
+            } else {
+                guard try container.decode(String.self) == "ultrafast" else {
+                    throw DecodingError.dataCorruptedError(in: container, debugDescription: "Unknown pricing tier")
+                }
+                self = .ultrafast
+            }
         }
 
         func encode(to encoder: Encoder) throws {
-            try (self == .priority).encode(to: encoder)
+            if self == .ultrafast {
+                try "ultrafast".encode(to: encoder)
+            } else {
+                try (self == .priority).encode(to: encoder)
+            }
         }
     }
 
@@ -420,6 +433,8 @@ enum CostUsageScanner {
         /// Thread settings persist until replaced, including across resumed turns.
         var threadPriority: Bool?
         var priorityTurnIDs: Set<String>?
+        var threadUltrafast: Bool?
+        var ultrafastTurnIDs: Set<String>?
         var resumedTurnPriority: Bool?
         var sessionID: String?
         var pendingLedgerMirrors: Set<String>?
@@ -1095,92 +1110,109 @@ enum CostUsageScanner {
 
     final class CodexCanonicalProjectPathResolver {
         private var cache: [String: String] = [:]
-        private let homeCodexWorktreesPrefix: String
+        private let homeDirectory: String
+        private let fileManager: FileManager
 
-        init(homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser) {
-            // Provider-specific by design: Codex worktree sessions canonicalize to their source project path.
-            self.homeCodexWorktreesPrefix = homeDirectory
-                .appendingPathComponent(".codex/worktrees", isDirectory: true)
-                .standardizedFileURL
-                .path
+        init(
+            homeDirectory: URL = FileManager.default.homeDirectoryForCurrentUser,
+            fileManager: FileManager = .default)
+        {
+            self.homeDirectory = homeDirectory.path
+            self.fileManager = fileManager
         }
 
         func canonicalProjectPath(for projectPath: String?) -> String? {
             guard let projectPath else { return nil }
-            if let cached = self.cache[projectPath] {
-                return cached
-            }
+            if let cached = self.cache[projectPath] { return cached }
             let resolved = self.resolveCanonicalProjectPath(projectPath) ?? projectPath
             self.cache[projectPath] = resolved
             return resolved
         }
 
         private func resolveCanonicalProjectPath(_ projectPath: String) -> String? {
-            var isDirectory: ObjCBool = false
-            guard FileManager.default.fileExists(atPath: projectPath, isDirectory: &isDirectory),
-                  isDirectory.boolValue
+            guard let path = self.safePath(projectPath),
+                  path.type == .typeDirectory
             else { return nil }
-            guard let output = self.gitWorktreeList(projectPath: projectPath) else { return nil }
-            let worktrees = output
-                .split(separator: "\n")
-                .compactMap { line -> String? in
-                    guard line.hasPrefix("worktree ") else { return nil }
-                    let rawPath = line.dropFirst("worktree ".count)
-                    return Self.standardizedAbsolutePath(String(rawPath))
+            var directory = path.path
+            while directory != "/" {
+                let gitFile = directory + "/.git"
+                if let attributes = try? self.fileManager.attributesOfItem(atPath: gitFile),
+                   let type = attributes[.type] as? FileAttributeType
+                {
+                    if type == .typeDirectory { return self.projectRoot(directory) }
+                    // Do not follow .git symlinks or read their targets.
+                    guard type == .typeRegular, (attributes[.size] as? NSNumber)?.intValue ?? 65537 <= 65536,
+                          let data = self.fileManager.contents(atPath: gitFile), data.count <= 65536,
+                          let text = String(data: data, encoding: .utf8), text.hasPrefix("gitdir: ")
+                    else { return nil }
+                    let target = text.dropFirst(8).trimmingCharacters(in: .whitespacesAndNewlines)
+                    let gitDir = Self.lexicalPath(target.hasPrefix("/") ? target : directory + "/" + target)
+                    // The pointer is sufficient; neither git nor a stat may follow it into a protected folder.
+                    guard let range = gitDir.range(of: "/.git/worktrees/", options: .backwards) else { return nil }
+                    return self.projectRoot(String(gitDir[..<range.lowerBound]))
                 }
-            guard !worktrees.isEmpty else { return nil }
-            return worktrees.first { !self.isEphemeralWorktreePath($0) }
-        }
-
-        private func gitWorktreeList(projectPath: String) -> String? {
-            let process = Process()
-            process.environment = TTYCommandRunner.enrichedEnvironment()
-            process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            process.arguments = ["git", "-C", projectPath, "worktree", "list", "--porcelain"]
-
-            let outputPipe = Pipe()
-            let errorPipe = Pipe()
-            process.standardOutput = outputPipe
-            process.standardError = errorPipe
-            let outputCapture = ProcessPipeCapture(pipe: outputPipe)
-            let errorCapture = ProcessPipeCapture(pipe: errorPipe)
-
-            let semaphore = DispatchSemaphore(value: 0)
-            process.terminationHandler = { _ in semaphore.signal() }
-            do {
-                try process.run()
-            } catch {
-                return nil
+                directory = (directory as NSString).deletingLastPathComponent
             }
-            defer { ProcessExitRelease.afterExit(process) }
-            outputCapture.start()
-            errorCapture.start()
+            return nil
+        }
 
-            if semaphore.wait(timeout: .now() + .seconds(1)) == .timedOut {
-                process.terminate()
-                outputCapture.stop()
-                errorCapture.stop()
-                return nil
+        private func safePath(_ rawPath: String, remainingLinks: Int = 32) -> (path: String, type: FileAttributeType)? {
+            guard rawPath.hasPrefix("/"), remainingLinks > 0 else { return nil }
+            let path = Self.lexicalPath(rawPath)
+            guard !self.isPrivacyProtected(path) else { return nil }
+            let components = path.split(separator: "/")
+            var current = ""
+            var type = FileAttributeType.typeDirectory
+            for (index, component) in components.enumerated() {
+                current += "/" + component
+                guard !self.isPrivacyProtected(current),
+                      let attributes = try? self.fileManager.attributesOfItem(atPath: current),
+                      let entryType = attributes[.type] as? FileAttributeType
+                else { return nil }
+                type = entryType
+                if type == .typeSymbolicLink {
+                    guard let target = try? self.fileManager.destinationOfSymbolicLink(atPath: current)
+                    else { return nil }
+                    let parent = (current as NSString).deletingLastPathComponent
+                    let absolute = target.hasPrefix("/") ? target : parent + "/" + target
+                    let suffix = components.dropFirst(index + 1).joined(separator: "/")
+                    return self.safePath(absolute + "/" + suffix, remainingLinks: remainingLinks - 1)
+                }
+                if index < components.count - 1, type != .typeDirectory { return nil }
             }
-            let data = outputCapture.finishSynchronously(timeout: 0.1)
-            errorCapture.stop()
-            guard process.terminationStatus == 0 else { return nil }
-            return String(data: data, encoding: .utf8)
+            return (path, type)
         }
 
-        private func isEphemeralWorktreePath(_ path: String) -> Bool {
-            path == self.homeCodexWorktreesPrefix
-                || path.hasPrefix(self.homeCodexWorktreesPrefix + "/")
-                || path.hasSuffix("/.codex/worktrees")
-                || path.contains("/.codex/worktrees/")
-                || path == "/private/tmp"
-                || path.hasPrefix("/private/tmp/")
+        private func isPrivacyProtected(_ path: String) -> Bool {
+            let roots = ["Desktop", "Documents", "Downloads", "Library/Mobile Documents", "Library/CloudStorage"]
+                .map { self.homeDirectory + "/" + $0 } + ["/Volumes"]
+            /// macOS commonly uses case-insensitive volumes. Comparing strings must not probe those volumes.
+            func comparisonPath(_ value: String) -> String {
+                let value = value.lowercased()
+                let dataVolume = "/system/volumes/data"
+                return value.hasPrefix(dataVolume + "/") ? String(value.dropFirst(dataVolume.count)) : value
+            }
+            let candidate = comparisonPath(path)
+            return roots.contains { candidate == comparisonPath($0) || candidate.hasPrefix(comparisonPath($0) + "/") }
         }
 
-        private static func standardizedAbsolutePath(_ path: String) -> String? {
-            let expanded = (path as NSString).expandingTildeInPath
-            guard expanded.hasPrefix("/") else { return nil }
-            return URL(fileURLWithPath: expanded, isDirectory: true).standardizedFileURL.path
+        private func projectRoot(_ path: String) -> String? {
+            guard !path.contains("/.codex/worktrees/"), !path.hasSuffix("/.codex/worktrees"),
+                  path != "/private/tmp", !path.hasPrefix("/private/tmp/")
+            else { return nil }
+            return path.hasPrefix("/private/var/") ? String(path.dropFirst("/private".count)) : path
+        }
+
+        private static func lexicalPath(_ path: String) -> String {
+            var parts: [Substring] = []
+            for part in path.split(separator: "/") {
+                if part == ".." {
+                    if !parts.isEmpty { parts.removeLast() }
+                } else if part != "." {
+                    parts.append(part)
+                }
+            }
+            return "/" + parts.joined(separator: "/")
         }
     }
 
@@ -2155,6 +2187,8 @@ enum CostUsageScanner {
         let costNanos: Int
         let costPriced: Bool?
         var isIncomplete: Bool?
+        var cacheCreateUnknown: Int?
+        var isVertexAI: Bool?
     }
 
     static func loadDailyReport(
@@ -3810,6 +3844,7 @@ enum CostUsageScanner {
                 let tier: CodexNativePricingTier = switch Self.codexModelEvidence(suppliedTier as? String) {
                 case "default": .standard
                 case "priority": .priority
+                case "ultrafast": .ultrafast
                 default: settings != nil && suppliedTier == nil ? .standard : .unknown
                 }
                 return .threadSettingsApplied(priority: tier)
@@ -4455,7 +4490,9 @@ enum CostUsageScanner {
             // A typed mirror changes request identity, not the matching row's saved billing evidence.
             let pricing = retainedPricing.flatMap { $0.model == normalizedModel ? $0 : nil }
             let isPriority = requestLedger.priorityTurnIDs?.contains(turnID ?? "") == true
-            let observedMode: String? = if isPriority {
+            let observedMode: String? = if requestLedger.ultrafastTurnIDs?.contains(turnID ?? "") == true {
+                "ultrafast"
+            } else if isPriority {
                 "priority"
             } else if requestLedger.resumedTurnPriority == false,
                       turnID == (currentTurnID ?? requestLedger.activeTurnID)
@@ -4949,6 +4986,12 @@ enum CostUsageScanner {
         }
 
         func observeThreadPriority(for turnID: String?) {
+            if requestLedger.threadUltrafast == true {
+                if requestLedger.ultrafastTurnIDs == nil { requestLedger.ultrafastTurnIDs = [] }
+                requestLedger.ultrafastTurnIDs?.insert(turnID ?? "")
+            } else {
+                requestLedger.ultrafastTurnIDs?.remove(turnID ?? "")
+            }
             if requestLedger.threadPriority == true {
                 if requestLedger.priorityTurnIDs == nil { requestLedger.priorityTurnIDs = [] }
                 requestLedger.priorityTurnIDs?.insert(turnID ?? "")
@@ -4976,7 +5019,10 @@ enum CostUsageScanner {
                     // Resuming a turn can refresh its context without another task_started event.
                     if let priority = requestLedger.threadPriority, currentTurnID == nil || currentTurnID == turnID {
                         // An unchanged default cannot disprove saved request-level Priority evidence.
-                        if priority != (requestLedger.priorityTurnIDs?.contains(turnID) == true) {
+                        if priority != (requestLedger.priorityTurnIDs?.contains(turnID) == true)
+                            || (requestLedger.threadUltrafast == true)
+                            != (requestLedger.ultrafastTurnIDs?.contains(turnID) == true)
+                        {
                             requestLedger.resumedTurnPriority = priority
                         }
                         observeThreadPriority(for: turnID)
@@ -4994,6 +5040,7 @@ enum CostUsageScanner {
                 break
             case let .threadSettingsApplied(tier):
                 requestLedger.threadPriority = tier == .priority
+                requestLedger.threadUltrafast = tier == .ultrafast ? true : nil
                 applyRequestPricingSettings(tier)
             case .mirrorBoundary:
                 requestLedger.clearPendingMirrors()
@@ -5527,6 +5574,8 @@ enum CostUsageScanner {
                 && requestLedger.turnModels.isEmpty && requestLedger.activeTurnID == nil
                 && requestLedger.sessionID == sessionId && requestLedger.threadPriority == nil
                 && requestLedger.priorityTurnIDs?.isEmpty != false
+                && requestLedger.threadUltrafast != true
+                && requestLedger.ultrafastTurnIDs?.isEmpty != false
                 && requestLedger.lastLedgerTotal == nil && requestLedger.lastLegacyTotal == nil
                 && (requestLedger.turnPerformance?.isEmpty ?? true)
                 ? nil : requestLedger,

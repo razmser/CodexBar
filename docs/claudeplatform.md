@@ -84,10 +84,16 @@ The menu card shows:
   the menu bar falls back to purchased credit.
 - **Purchased credit**: the soonest-expiring purchased grant that still has credit (or, when all are exhausted, the
   soonest one), in the same format.
-- **Other credit grants**: every other unexpired grant, including exhausted subscription grants, with its own amounts
-  and expiry.
+- **Other credit grants**: other unexpired grants, including exhausted subscription grants, with amounts and expiry.
+  The list shows at most 24 entries in expiry order; the reported total wallet balance is unchanged.
 - **Prepaid credits**: the total balance, which the menu bar **Balance** element also shows.
 - **Billing**: **This month (UTC)** with month-to-date spend, or **Spend: Unavailable**.
+
+Claude Platform is selectable in provider widgets. Its prepaid dollar balance appears as a separate **Balance** row
+when **Show credits and extra usage** is enabled; grant percentages keep their quota headlines. The compact **Credits
+left** metric shows the same balance. Small tiles may keep the grant lane and overflow count when space is limited.
+Grant balance descriptions are not reset captions; reported reset dates retain their normal presentation.
+Hiding optional credits also clears the balance from retained readings after a refresh error, keeping grant usage intact.
 
 Grants whose expiry is at or before the refresh time are dropped; an unparseable expiry is treated as unknown. Credit
 grants expire instead of resetting, so their expiry dates are UTC calendar dates shown as detail text rather than reset

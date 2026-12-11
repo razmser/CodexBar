@@ -12,7 +12,9 @@ defineProvider({
     const policy = ctx.browser.availability("muse.ai");
     if (policy === "off") throw ctx.fail.missingCredential("muse.ai cookies are disabled.");
     const signedOut = (r) =>
-      r.status === 401 || r.status === 403 || (r.headers["location"] ?? "").startsWith("https://auth.muse.ai/");
+      [401, 403].includes(r.status) ||
+      (r.headers["location"] ?? "").startsWith("https://auth.muse.ai/") ||
+      /"prelude":\{"user":\{"kind":"loggedOut"/.test(r.bodyText.replace(/\\+"/g, '"'));
     // A redeployed muse.ai answers a stale action with 400, 404 or 409 (#5051).
     const actionNeedsRediscovery = (r) => !signedOut(r) && [400, 404, 409].includes(r.status);
     const discoveryFailure = () =>
@@ -36,7 +38,7 @@ defineProvider({
         },
       });
     const chunkPaths = (text) => [
-      ...new Set((text.match(/static\/chunks\/[\w~.-]+\.js/g) ?? []).map((p) => `/_next/${p}`)),
+      ...new Set((text.match(/static\/(?:immutable\/)?chunks\/[\w~.-]+\.js/g) ?? []).map((p) => `/_next/${p}`)),
     ];
     const fetchChunks = (paths) =>
       Promise.all(

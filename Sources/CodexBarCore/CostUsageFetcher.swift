@@ -244,6 +244,7 @@ public struct CostUsageFetcher: Sendable {
     package func loadTokenResult(
         provider: UsageProvider,
         claudeConfigDirectory: String? = nil,
+        claudeCostDeclarations: [ClaudeCostDeclaration] = [],
         environment: [String: String] = ProcessInfo.processInfo.environment,
         antigravityAdditionalProfileHomes: [String] = [],
         now: Date = Date(),
@@ -263,6 +264,11 @@ public struct CostUsageFetcher: Sendable {
         reportContext: CostUsageReportContext = .regular) async throws -> CostUsageTokenResult
     {
         var options = self.scannerOptions(calendar: calendar, includeOpenCodeLocalHistory: includeOpenCodeLocalHistory)
+        // Provider-specific by design: Claude account claims partition only the existing combined transcript scan.
+        if provider == .claude, claudeConfigDirectory == nil, !claudeCostDeclarations.isEmpty {
+            options = options ?? CostUsageScanner.Options()
+            options?.claudeCostDeclarations = claudeCostDeclarations
+        }
         // Provider-specific by design: explicit account roots never include ambient or swap history.
         if provider == .claude, let claudeConfigDirectory {
             let roots = ClaudeConfigPaths.costProjectsRoots(
@@ -549,7 +555,7 @@ public struct CostUsageFetcher: Sendable {
             }
 
             #if os(macOS)
-            // Provider-specific by design: Cursor retries failed web cost queries against local CSV history.
+            // Provider-specific by design: Cursor retries failed web cost queries against local cache history.
             if provider == .cursor {
                 remoteSnapshot = try await self.loadCursorTokenSnapshot(
                     now: now,
@@ -560,7 +566,7 @@ public struct CostUsageFetcher: Sendable {
             }
             #endif
         } catch {
-            // Local CSVs have no account identity and cannot replace an explicitly selected credential.
+            // Local caches cannot establish the identity of an explicitly selected credential.
             if provider != .cursor || cursorCookieHeaderOverride != nil {
                 throw error
             }
@@ -1000,7 +1006,7 @@ public struct CostUsageFetcher: Sendable {
                    let previous = view.previousReport(range: range, rootsFingerprint: rootsFingerprint)
                 {
                     staleSnapshotUpdatedAt = previous.updatedAt
-                    daily = view.mergingSource(into: previous.report, range: range)
+                    daily = view.mergingSource(into: previous.report(in: range), range: range)
                 } else {
                     let reports = view.reports(range: range, cacheRoot: options.scanOptions.cacheRoot, roots: roots)
                     daily = reports.daily
@@ -1050,8 +1056,14 @@ public struct CostUsageFetcher: Sendable {
                 // The scanner can restore a previous cache scope after an incomplete root
                 // transition; carry the scope that the returned report actually represents.
                 piScope = piScanResult.scopeFingerprint
+                // Provider-specific by design: Pi has no Claude directory owner and stays in Unassigned.
+                let piDaily = provider == .claude ? CostUsageScanner.claudeUnassignedReport(
+                    piScanResult.report,
+                    declarations: options.scanOptions.claudeCostDeclarations,
+                    scannedRoots: CostUsageScanner.defaultClaudeProjectsRoots(options: options.scanOptions))
+                    : piScanResult.report
                 daily = CostUsageDailyReport.merged(
-                    [daily, piScanResult.report],
+                    [daily, piDaily],
                     calendar: options.scanOptions.calendar)
             }
             if provider == .codex || provider == .claude {
@@ -1494,7 +1506,7 @@ public struct CostUsageFetcher: Sendable {
                    range: range,
                    rootsFingerprint: rootsFingerprint)
             {
-                reports.append(cache.mergingSource(into: previous.report, range: range))
+                reports.append(cache.mergingSource(into: previous.report(in: range), range: range))
                 staleSnapshotUpdatedAt = previous.updatedAt
                 if let updatedAt = previous.updatedAt {
                     scanTimes.append(updatedAt)
@@ -1749,6 +1761,27 @@ public struct CostUsageFetcher: Sendable {
         historyDays: Int,
         calendar: Calendar = .current) async -> CostUsageTokenSnapshot?
     {
+        #if os(macOS)
+        let since = CostReportingPeriod.rolling(days: historyDays).bounds(now: now, calendar: calendar).lowerBound
+        switch CursorLocalJSONReader.load(since: since, until: now, calendar: calendar) {
+        case .absent:
+            break
+        case .unavailable:
+            return nil
+        case let .report(report):
+            guard !report.daily.data.isEmpty || report.meteredCostUSD != nil else { return nil }
+            return Self.tokenSnapshot(
+                from: report.daily,
+                now: now,
+                historyDays: historyDays,
+                calendar: calendar,
+                historyCoverageIsEstablished: report.isComplete,
+                historyScanIsPartial: !report.isComplete,
+                meteredCostUSD: report.meteredCostUSD,
+                costProvenance: Self.cursorCostProvenance(
+                    meteredCostUSD: report.meteredCostUSD, daily: report.daily.data))
+        }
+        #endif
         let allRows = CursorLocalCSVReader.cachedCSVPaths().flatMap { CursorLocalCSVReader.parseFile(at: $0) }
         guard !allRows.isEmpty else { return nil }
         let full = CursorLocalCSVReader.makeDailyReport(from: allRows, calendar: calendar)
@@ -1807,14 +1840,17 @@ public struct CostUsageFetcher: Sendable {
     private static func windowedDailyReport(
         _ report: CostUsageDailyReport, historyDays: Int, now: Date, calendar: Calendar) -> CostUsageDailyReport
     {
-        let entries = CostReportingPeriod.rolling(days: historyDays).entries(report.data, now: now, calendar: calendar)
-        let costs = entries.compactMap(\.costUSD)
-        let summary: CostUsageDailyReport.Summary? = entries.isEmpty ? nil : .init(
-            totalInputTokens: nil,
-            totalOutputTokens: nil,
-            totalTokens: CheckedSum.integers(entries.compactMap(\.totalTokens)),
-            totalCostUSD: costs.isEmpty ? nil : costs.reduce(0, +))
-        return CostUsageDailyReport(data: entries, summary: summary)
+        let period = CostReportingPeriod.rolling(days: historyDays)
+        let entries = period.entries(report.data, now: now, calendar: calendar)
+        let allowedDays = Set(entries.map(\.date))
+        let hourly = report.hourly.filter { entry in
+            allowedDays.contains(CostUsageLocalDay.key(from: entry.hour, calendar: calendar))
+        }
+        let quotaSlices = report.quotaSlices.filter { slice in
+            allowedDays.contains(CostUsageLocalDay.key(from: slice.timestamp, calendar: calendar))
+        }
+        let summary = entries.isEmpty ? nil : CostUsageDailyReport.summary(for: entries)
+        return CostUsageDailyReport(data: entries, summary: summary, hourly: hourly, quotaSlices: quotaSlices)
     }
 
     static func tokenSnapshot(

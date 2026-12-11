@@ -12,6 +12,26 @@ subscription amounts, coverage, separate currencies, and aggregate-only content 
 Subscription and model rows identify each provider by its bundled mark, which stays legible on
 both the light and dark card.
 
+## Prompt-cache counterfactual
+
+The Usage & Spend summary shows **Cache savings at API list prices** when native Claude or Codex request
+records have priced cache usage in the selected period/day. It estimates the same prompts billed as plain
+input, less their request-level cache-read charges and cache-write premiums. Output stays in both prices.
+This is an API-list-price comparison, separate from subscription charges or an authoritative bill.
+
+Pricing follows each reconciled request's model, context threshold, date, and supported tier; daily/model
+aggregates are never repriced into a savings estimate. Claude retains five-minute writes, one-hour writes,
+and the unknown-duration remainder. Unknown write duration uses the conservative one-hour rate only for
+those tokens. Missing cache tariffs, incomplete requests, vendor-recorded amounts, subscription-included
+requests, and custom-priced Codex requests stay outside the API-priced cohort. Pi/OMP and other sources
+without this accounting also stay outside it. Exclusions and incomplete scans mark the summary **Partial estimate**.
+
+Negative net savings remain negative. The tooltip's ratio uses the API-estimated cost of exactly the same
+priced requests, including the same unknown-duration assumption, and is omitted at zero cost. It never
+divides by combined provider spend or subscription fees. The line hides if no priced cache usage exists;
+no extra menus, model columns, data sources, or settings are added. Currency conversion follows the summary.
+Ordinary cost totals and the combined **This Mac** scan are unchanged.
+
 ## Conversation usage details
 
 In a cost submenu with session records, click a conversation to open the shared Sessions inspector in
@@ -54,6 +74,8 @@ is selected. No additional history store is created.
 
 ## History windows
 
+Long model breakdowns in cost-history submenus use a scrollable list whose scrollbar stays aligned with the menu edge.
+
 Usage & Spend captures daily/hourly summaries and conversation/project details without retaining exact quota-window events or an unused native accounting alternative. This lets obsolete quota payloads be released after their source publication is replaced or cleared. The source publication and regular menu quota data keep their own lifetimes; dashboard totals, Overview, and stale last-known details are unchanged.
 
 The menu's **History window** supports rolling days, **Month to date**, and **All**. Usage & Spend uses the same period model and keeps its own range selection. Existing saved day counts retain their rolling windows; the dashboard's former All selection migrates to All available history.
@@ -65,6 +87,8 @@ Usage & Spend groups ranges longer than 45 reporting days by week, and ranges lo
 Chart summaries describe **recorded spend**, not an authoritative bill. A priced day alongside an unpriced day keeps the source and period totals unavailable. Missing hours remain distinct from recorded zero, incomplete sources retain their lower-bound marker, and an empty daily chart shows no usage only when coverage proves zero spend for the selected sources and interval. Aggregates that cannot be represented remain unavailable; valid individual records stay in the accounting model.
 
 Month to date starts at midnight on the first day of the current month and includes today. It uses the pinned cost-bucketing time zone from Settings, falling back to the current local zone. Calendar arithmetic handles leap years and 23/25-hour daylight-saving days. Local log scans reuse Gregorian calendars and the latest day interval for up to eight time zones; crossing a day boundary or changing zones resolves the day again without changing stored cost-cache identities. Each operation resolves its window again, and cache identities include the selection, dates, and time zone.
+
+Codex cached reports project retained history onto the requested period before building daily, hourly, and quota-window entries. A shorter selection preserves the wider cached history while reporting only its own tokens and spend.
 
 Menu cost and token charts retain one slot for every calendar day in the selected window, for every provider. A missing day is zero only after the history scan covers that window; incomplete scans and recorded unpriced costs remain unknown. OpenAI and Mistral keep their fixed UTC billing-day calendars; local history follows the selected bucket time zone.
 

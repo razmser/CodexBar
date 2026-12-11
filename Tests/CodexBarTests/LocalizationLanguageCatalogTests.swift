@@ -21,6 +21,9 @@ struct LocalizationLanguageCatalogTests {
         let english = try #require(NSDictionary(contentsOf: resources
                 .appendingPathComponent("en.lproj/Localizable.strings")) as? [String: String])
         let keys = [
+            "cycle_provider_shortcut_title",
+            "cycle_provider_shortcut_subtitle",
+            "Skip cost refresh",
             "%@ accounts",
             "All accounts",
             "By model and reasoning effort",
@@ -45,6 +48,7 @@ struct LocalizationLanguageCatalogTests {
             "Refresh all accounts",
             "Refreshes up to %@ accounts at a time.",
             "Show OpenDesign usage",
+            "Show fewer accounts",
             "Sign in to OpenDesign, then refresh CodexBar.",
             "Speed range needs 4 completed turns.",
             "Unknown model",
@@ -421,8 +425,6 @@ struct LocalizationLanguageCatalogTests {
                 "Copy Image": "Copia la imatge",
                 "hooks_add_rule": "Afegeix una regla",
                 "menu_bar_layout_scope_help": "Editeu la disposició predeterminada o substituïu-la per a un proveïdor.",
-                "A managed Codex login is already running. Wait for it to finish before adding ":
-                    "Ja hi ha un inici de sessió gestionat de Codex en curs. Espereu que acabi abans d'afegir ",
                 "%@: %@": "%@: %@",
                 "Sign in with Claude Code...": "Inicia sessió amb Claude Code...",
                 "keychain_access_caption":
@@ -432,12 +434,8 @@ struct LocalizationLanguageCatalogTests {
                     "estarà disponible mentre aquesta opció estigui activada; enganxeu manualment les " +
                     "capçaleres Cookie a Proveïdors. L'OAuth de Claude/Codex mitjançant la CLI continuarà funcionant.",
                 "language_catalan": "Català",
-                "menu_bar_metric_subtitle_mistral":
-                    "Trieu entre la despesa de l'API de Mistral i l'ús del Monthly Plan per a la barra de menús.",
                 "quota_warning_notifications_subtitle":
                     "Avisa quan la quota restant de sessió o setmanal baixa per sota dels llindars configurats.",
-                "refresh_on_open_subtitle":
-                    "Obté l'ús més recent de cada proveïdor cada vegada que obriu el menú.",
             ],
         ]
 
@@ -592,8 +590,6 @@ struct LocalizationLanguageCatalogTests {
             let stringsURL = catalogURL.appendingPathComponent("Localizable.strings")
             let catalog = try #require(NSDictionary(contentsOf: stringsURL) as? [String: String])
             let title = catalog["weekly_progress_work_days_title"]?.trimmingCharacters(in: .whitespacesAndNewlines)
-            let subtitle = catalog["weekly_progress_work_days_subtitle"]?
-                .trimmingCharacters(in: .whitespacesAndNewlines)
             let appearanceKeys = [
                 "workday_tick_appearance_title",
                 "workday_tick_appearance_subtitle",
@@ -603,7 +599,6 @@ struct LocalizationLanguageCatalogTests {
             ]
 
             #expect(title?.isEmpty == false, "Missing workday title in \(catalogURL.lastPathComponent)")
-            #expect(subtitle?.isEmpty == false, "Missing workday subtitle in \(catalogURL.lastPathComponent)")
             for key in appearanceKeys {
                 let value = catalog[key]?.trimmingCharacters(in: .whitespacesAndNewlines)
                 #expect(value?.isEmpty == false, "Missing \(key) in \(catalogURL.lastPathComponent)")
@@ -668,21 +663,13 @@ struct LocalizationLanguageCatalogTests {
         #expect(catalog["language_korean"] == "한국어")
         #expect(catalog["tab_general"] == "일반")
         #expect(catalog["quota_warning_session"] == "세션")
-        #expect(catalog["quota_warning_warn_at"] == "경고 기준")
+        #expect(catalog["quota_warning_warning"] == "경고")
         #expect(catalog["quit_app"] == "CodexBar 종료")
     }
 
     @Test
     func `turkish localization matches English catalog and preserves format placeholders`() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let resourcesURL = root.appendingPathComponent("Sources/CodexBar/Resources")
-        let enURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
-        let trURL = resourcesURL.appendingPathComponent("tr.lproj/Localizable.strings")
-        let english = try #require(NSDictionary(contentsOf: enURL) as? [String: String])
-        let turkish = try #require(NSDictionary(contentsOf: trURL) as? [String: String])
+        let (english, turkish) = try Self.catalogs(comparing: "tr")
 
         #expect(Set(turkish.keys) == Set(english.keys))
         #expect(turkish["language_turkish"] == "Türkçe")
@@ -706,25 +693,17 @@ struct LocalizationLanguageCatalogTests {
             arguments: ["12 Haz", "45"])
         #expect(historyLabel == "12 Haz: 45% kullanıldı")
 
-        let miniMaxFormat = try #require(turkish["minimax_used_percent_format"])
-        let miniMaxLabel = String(
-            format: miniMaxFormat,
+        let usedFormat = try #require(turkish["%@ used"])
+        let usedLabel = String(
+            format: usedFormat,
             locale: Locale(identifier: "tr_TR"),
             arguments: ["45%"])
-        #expect(miniMaxLabel == "45% kullanıldı")
+        #expect(usedLabel == "45% kullanıldı")
     }
 
     @Test
     func `italian localization matches English catalog and includes current UI labels`() throws {
-        let root = URL(fileURLWithPath: #filePath)
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-            .deletingLastPathComponent()
-        let resourcesURL = root.appendingPathComponent("Sources/CodexBar/Resources")
-        let enURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
-        let itURL = resourcesURL.appendingPathComponent("it.lproj/Localizable.strings")
-        let english = try #require(NSDictionary(contentsOf: enURL) as? [String: String])
-        let italian = try #require(NSDictionary(contentsOf: itURL) as? [String: String])
+        let (english, italian) = try Self.catalogs(comparing: "it")
 
         #expect(Set(italian.keys) == Set(english.keys))
         #expect(italian["Individual credits"] == "Crediti individuali")
@@ -754,10 +733,12 @@ struct LocalizationLanguageCatalogTests {
             "Bonus",
             "Chatbox AI",
             "Chrome",
+            "Claude/GPT",
             "Cookie: ...",
             "Cookie: llama_dev_sess=...",
             "Cookie: …",
             "Cursor",
+            "Enterprise",
             "Flash",
             "Flash Lite",
             "Gateway URL",
@@ -773,6 +754,7 @@ struct LocalizationLanguageCatalogTests {
             "Input",
             "Kimi Code",
             "LLMMAN_API_KEY",
+            "Morse",
             "NaN Builders",
             "No",
             "Oasis-Token",
@@ -781,11 +763,14 @@ struct LocalizationLanguageCatalogTests {
             "OpenDesign",
             "Output",
             "Pro",
+            "Select",
             "SiliconFlow",
+            "Singapore",
             "SuperGrok OAuth",
             "Token",
             "Trae CN",
             "Tripo",
+            "TrustedRouter",
             "User-Agent",
             "Web",
             "Zed cookie",
@@ -969,6 +954,21 @@ extension LocalizationLanguageCatalogTests {
 
         #expect(rendered.contains("7일간"))
         #expect(rendered.contains("3개 서비스"))
+    }
+
+    private static func catalogs(
+        comparing languageCode: String) throws -> (english: [String: String], localized: [String: String])
+    {
+        let resourcesURL = URL(fileURLWithPath: #filePath)
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .deletingLastPathComponent()
+            .appendingPathComponent("Sources/CodexBar/Resources")
+        let enURL = resourcesURL.appendingPathComponent("en.lproj/Localizable.strings")
+        let localizedURL = resourcesURL.appendingPathComponent("\(languageCode).lproj/Localizable.strings")
+        let english = try #require(NSDictionary(contentsOf: enURL) as? [String: String])
+        let localized = try #require(NSDictionary(contentsOf: localizedURL) as? [String: String])
+        return (english, localized)
     }
 
     private static func withTemporaryDefaults(

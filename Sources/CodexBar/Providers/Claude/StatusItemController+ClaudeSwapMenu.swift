@@ -7,13 +7,13 @@ extension StatusItemController {
         captureMenu: NSMenu,
         context: MenuCardContext)
     {
+        defer {
+            self.addAccountAgnosticCostMenuSection(to: menu, context: context) { self.addClaudeCostBuckets(to: $0) }
+        }
         let accounts = self.store.claudeSwapAccountSnapshots
-        let display = ClaudeSwapAccountMenuDisplay(
-            accounts: accounts,
-            layout: self.settings.multiAccountMenuLayout,
-            switchingAccountID: self.store.claudeSwapTransientState.switchingAccountID,
-            errorAccountID: self.store.claudeSwapTransientState.lastErrorAccountID,
-            inspectedAccountID: self.claudeSwapInspectedAccountID)
+        guard let display = self.store.claudeSwapMenuDisplay(
+            for: .claude, inspectedAccountID: self.claudeSwapInspectedAccountID)
+        else { return }
         // tcr picks the account for each request, so it never switches and never reports an active account.
         // Keyed on the rows being drawn, not the setting, so a list read before a source change keeps its wording.
         let readsFromTcr = accounts.contains { ClaudeSwapAccountSource(identitySource: $0.id.source) == .tcr }
@@ -79,6 +79,34 @@ extension StatusItemController {
             to: menu,
             captureMenu: captureMenu,
             context: context)
+    }
+
+    private func addClaudeCostBuckets(to menu: NSMenu) {
+        guard self.settings.isCostUsageEffectivelyEnabled(for: .claude),
+              let snapshot = self.store.tokenSnapshot(for: .claude),
+              !self.settings.claudeSwapCostDeclarations.isEmpty else { return }
+        var buckets = [(ClaudeCostDeclaration.shared, L("Shared")), (ClaudeCostDeclaration.unassigned, L("Unassigned"))]
+        for (index, declaration) in self.settings.claudeSwapCostDeclarations.enumerated() {
+            let label = ClaudeSwapAccountMenuDisplay.costAccountLabel(
+                for: declaration.accountKey,
+                ordinal: index + 1,
+                accounts: self.store.claudeSwapAccountSnapshots,
+                hidePersonalInfo: self.settings.hidePersonalInfo)
+            buckets.append((declaration.accountKey, label))
+        }
+        for (key, label) in buckets {
+            guard let cost = snapshot.claudeAccountCost(
+                for: key, calendar: self.settings.costUsageBucketCalendar) else { continue }
+            let amount = cost.last30DaysCostUSD.map {
+                "≈ " + UsageFormatter.convertedCostString(
+                    $0, preferredCurrency: self.settings.preferredCurrencyCode, providerCurrency: cost.currencyCode)
+            } ?? L("Unavailable")
+            let period = cost.historyLabel.map { L($0) } ?? CostHistoryChartMenuView.windowLabel(days: cost.historyDays)
+            let item = NSMenuItem(title: "\(label): \(amount) · \(period)", action: nil, keyEquivalent: "")
+            item.isEnabled = false
+            item.toolTip = L(UsageFormatter.costEstimateHint)
+            menu.addItem(item)
+        }
     }
 
     func resetClaudeSwapAccountInspection() {

@@ -1,9 +1,9 @@
 import Foundation
+import Testing
+@testable import CodexBarCore
 #if canImport(FoundationNetworking)
 import FoundationNetworking
 #endif
-import Testing
-@testable import CodexBarCore
 
 /// Plugin-engine coverage for the bundled muse.ai subscription script.
 struct MuseAIPluginTests {
@@ -81,6 +81,26 @@ struct MuseAIPluginTests {
         #expect(result.storedID == Self.actionID)
     }
 
+    @Test(arguments: [nil, 400, 404, 409], BundledPluginTestSupport.engines)
+    func `immutable chunk paths discover the subscription action`(
+        staleStatus: Int?,
+        engine: ProviderPluginEngineKind) async throws
+    {
+        var chunks: [String: String] = [:]
+        for (path, body) in Self.chunks {
+            chunks[path.replacing("static/chunks/", with: "static/immutable/chunks/")] =
+                body.replacing("static/chunks/", with: "static/immutable/chunks/")
+        }
+        let result = try await Self.fetch(
+            engine: engine,
+            storedID: staleStatus == nil ? nil : "40aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+            action: Self.free, staleStatus: staleStatus ?? 404, chunks: chunks)
+        #expect(result.snapshot.primary?.usedPercent == 28)
+        #expect(result.requests.contains("GET /_next/static/immutable/chunks/settings.js"))
+        #expect(!result.requests.contains("GET /_next/static/immutable/chunks/other.js"))
+        #expect(result.storedID == Self.actionID)
+    }
+
     @Test(arguments: [400, 409], BundledPluginTestSupport.engines)
     func `a stale action answered with an unstructured error is rediscovered`(
         staleStatus: Int,
@@ -136,6 +156,23 @@ struct MuseAIPluginTests {
             cookies: ["hatch_sess=fixture-rejected-session-value", "hatch_sess=fixture"])
         #expect(result.snapshot.primary?.usedPercent == 28)
         #expect(result.rejected == ["hatch_sess=fixture-rejected-session-value"])
+    }
+
+    @Test(arguments: BundledPluginTestSupport.engines)
+    func `a logged out landing page tries the next browser before discovering actions`(
+        engine: ProviderPluginEngineKind) async throws
+    {
+        // Public muse.ai response on December 4: HTTP 200 with nested, escaped React flight data.
+        let page = #"""
+        <script>self.__next_f.push([1,"{\\"prelude\\":{\\"user\\":{\\"kind\\":\\"loggedOut\\"}}}"])</script>
+        """#
+        let result = try await Self.fetch(
+            engine: engine, storedID: nil, action: Self.free,
+            cookies: ["hatch_sess=fixture-rejected-session-value", "hatch_sess=fixture"], expiredPage: page)
+        #expect(result.snapshot.primary?.usedPercent == 28)
+        #expect(result.rejected == ["hatch_sess=fixture-rejected-session-value"])
+        #expect(Array(result.requests.prefix(2)) == ["GET /", "GET /"])
+        #expect(result.storedID == Self.actionID)
     }
 
     @Test(arguments: BundledPluginTestSupport.engines)
@@ -249,6 +286,7 @@ struct MuseAIPluginTests {
         staleStatus: Int = 404,
         cookies: [String] = ["hatch_sess=fixture"],
         cookieSource: ProviderCookieSource = .auto,
+        expiredPage: String? = nil,
         chunks: [String: String] = Self.chunks,
         observe: @Sendable ([String], String?) -> Void = { _, _ in }) async throws
         -> (snapshot: UsageSnapshot, requests: [String], storedID: String?, rejected: [String])
@@ -286,6 +324,7 @@ struct MuseAIPluginTests {
                         : actionHeader == Self.actionID ? (actionStatus, action) : (staleStatus, "Action unavailable.")
                 } else if path == "/" {
                     status = pageStatus
+                    if expired, let expiredPage { body = expiredPage }
                     if pageStatus == 307 {
                         headers["Location"] = "https://auth.muse.ai/aymh/?origin=https%3A%2F%2Fmuse.ai"
                     }

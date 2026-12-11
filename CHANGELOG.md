@@ -1,9 +1,128 @@
 # Changelog
 
-## 0.84.1 — Unreleased
+## 0.86.1 — Unreleased
 
 ### Added
 
+- Nous Portal: show daily, weekly, monthly, and large-model allowances while preserving legacy credits (#5241). Thanks @FaisalPixels!
+- Mistral: `codexbar usage --provider mistral --source api` reads API and Vibe allowances with an API key on macOS and Linux, without browser cookies. Detailed billing still uses the web source.
+- Antigravity can display quota from the official CLI status line. The opt-in source reads the last local snapshot and shows its capture time.
+
+### Fixed
+
+- Antigravity: make saved accounts selectable in account widgets when Google verifies the quota request's account.
+- Google Developer Program: combine applied, unexpired monthly credit grants so renewals keep showing the spendable balance and its next expiry (#5404, #5310). Thanks @trendelkamp!
+- Claude: stop re-encoding unchanged local cost reports on progress-only refreshes, which caused long CPU spikes with large histories (#5403, #5108). Thanks @tkafka and @gg3971!
+- Qoder: show Teams organization balances when member credits are empty, preserve plan refresh dates, and select available credits automatically (#5140, #5103). Thanks @gushan1wood!
+
+## 0.86.0 — 2026-12-08
+
+### Highlights
+
+- Providers: new Morse balances, Claude Platform prepaid balances in widgets, Kiro bonus balances with expiry and pace, and OpenAI API prepaid credits in the menu bar. Venice inference keys, Groq console sessions, Gemini app usage after Google's query change (including secondary accounts), Muse logged-out pages, and Antigravity Hub 2.34+ work again. Codex cost grouping no longer triggers macOS folder-access prompts for sessions in Documents, Desktop, or Downloads.
+- Claude: credits-only CLI usage, OAuth for custom `CLAUDE_CONFIG_DIR` profiles, weekly usage shares by product, per-account local cost for claude-swap, and estimated prompt-cache savings in Usage & Spend.
+- Menu bar and dashboard: an optional shortcut that cycles the displayed provider, sorting by next weekly reset, remembered account reveals, neutral glyphs for balance-only providers, a guard against a second running instance, and opt-in sharing of approved local-plugin usage with dashboard clients.
+- Antigravity: model-family quotas stay on the selected family across the menu bar and warnings, warm sessions keep weekly quotas, custom pricing overrides apply, and large local history scans resume across refreshes.
+- Linux and CLI: plugin HTTP crashes in `usage` and `serve` are fixed (Hugging Face, OpenRouter, z.ai), Perplexity manual cookies work on Linux, pinned Quick View behaves at X11 screen edges, and `serve` shares in-flight cost scans with `/cost`.
+
+### Added
+
+- Morse: new provider showing account balances, including debt, or a limited API key's remaining spend and reset time through the official key endpoint (#5232). Thanks @askmorse!
+- Menu bar: add an optional global shortcut that cycles the provider shown in the collapsed menu bar icon without opening the menu or changing focus (#5309, #5168). Thanks @bushidaruler!
+- Dashboard: optionally share approved local-plugin usage with authenticated dashboard clients, with redacted or full disclosure and honest unknown quotas (#5309, #5208). Thanks @caiorondon!
+- Claude: split local cost per claude-swap account using explicit directory declarations, with Shared and Unassigned buckets and an unchanged combined total (#5312, #5162).
+- Usage & Spend: estimate what prompt caching saved against API list prices, keeping unknown durations and partial coverage visible (#5312, #5169).
+- Antigravity: apply custom-pricing.json overrides to local token cost estimates (#5277, #5272). Thanks @supercoderhawk!
+- Kiro: show per-source bonus balances, expiry, and approximate daily pace, and recognize named CLI grants (#5237, #5236, #5250). Thanks @xirothedev and @caiwenshuo!
+- Plugins: accept optional cache-read and cache-write token counts in plugin cost entries without double-counting input totals (#5285, #5262). Thanks @yoyo930021!
+- Claude: show weekly usage shares by product from the existing usage response (#5170). Thanks @Lemelson!
+- Claude Platform: show prepaid dollar balances in widgets, honoring optional-credit visibility (#5201, #5200). Thanks @dex157!
+- Menu bar: optionally sort providers and selected Overview cards by their next weekly reset (#5212). Thanks @primerch!
+- Terminals: support Rex as a preferred terminal (#5213). Thanks @primerch!
+
+### Added
+
+### Fixed
+
+- Gemini: restore app usage limits after Google changed its usage query and response, keeping secondary-account and redirect handling (#5429, #5195). Thanks @lzffelix!
+- Codex: stop cost project grouping from touching protected folders such as Documents, which triggered macOS folder-access prompts, while keeping worktree grouping and stored history (#5433, #5428). Thanks @LeoLin990405!
+- Claude: accept credits-only CLI usage panels without requiring session or weekly quotas (#5278, #5166).
+- Claude: read OAuth credentials for custom `CLAUDE_CONFIG_DIR` profiles from their own Keychain item (#5278, #5150).
+- xAI: subtract consumed prepaid credit from the live remaining balance even when the postpaid invoice is zero (#5180). Thanks @chadneal!
+- Antigravity: preserve weekly quotas when reusing warm agy sessions and collapse verified shared-pool model rows without hiding independent allowances (#5198, #5263). Thanks @Allen3939 and @Charlesxiaomi!
+- Antigravity: keep the menu bar and merged switcher on the selected model-family quota, including unavailable readings (#5158). Thanks @danielAck!
+- Antigravity: label low-quota warnings by model family and track their thresholds independently while the app runs (#5160). Thanks @danielAck!
+- Antigravity: keep session and weekly reset and pace displays on Gemini when model families have equal usage (#5175). Thanks @ViaxCo!
+- Perplexity: a manual Cookie header, `PERPLEXITY_COOKIE` or `PERPLEXITY_SESSION_TOKEN` now works in `codexbar usage` and `codexbar serve` on Linux instead of failing with "selected source requires web support and is only supported on macOS".
+- Claude: keep the all-models weekly quota in CLI usage when Claude Code defaults to its fullscreen renderer, by launching probes with the classic renderer (#5143).
+- Codex: restore subscription renewal and expiration dates with a verified same-session retry and the current ChatGPT Billing route (#5192). Thanks @emanuelst!
+- Codex: show bare Pro plan identifiers as Pro / Pro Lite without inferring quota multipliers, keeping explicit tier labels (#5206). Thanks @TheoBlake!
+- Codex: show manual restart guidance after a System Account switch instead of restarting app servers owned by the Codex desktop app (#5280, #5268). Thanks @JianJianBo!
+- Menu bar: center stacked text and rich content consistently, preserve vertical adjustments, and refresh colors after appearance changes (#5149, #5269). Thanks @lg and @wenchengxucool!
+- Settings: use pop-up selectors when the Usage & Spend segments do not fit the pane (#5243, #5242). Thanks @og-orca!
+- Menu bar: redraw image-only status items when their cached image is missing (#5281, #5171).
+- App: prevent a second CodexBar menu bar instance from launching, while keeping validation launches and Homebrew update relaunches working (#5283, #5209). Thanks @djbclark!
+- Nous Portal: stop showing healthy verbose connection traces as red warnings (#5253, #5218). Thanks @The-Minion-oOo!
+- Venice: read inference-key balances when billing requires an Admin key, preserving debt and service errors (#5235). Thanks @giuseppebisemi!
+- Groq: recover console usage when Stytch returns the refreshed session JWT only in Set-Cookie (#5179). Thanks @RyanAOGallagher!
+- Windsurf: keep reset countdowns visible for exhausted daily and weekly quotas (#5286, #5251). Thanks @caiwenshuo!
+- Linux CLI: fix plugin HTTP crashes in `usage` and `serve`, including Hugging Face, OpenRouter, and z.ai (#5155, #5154, #5190, #5210). Thanks @remyhuang03!
+- Linux: keep pinned Quick View compact when dragged to a screen edge on X11 (#5214). Thanks @WizLiang!
+- Linux: recover clipped pinned Quick View edges on X11 without moving the window (#5274, #5226). Thanks @WizLiang!
+- Linux: center a single tray quota meter while keeping a reported second window at 0% (#5181). Thanks @WizLiang!
+- Gemini app: recover secondary Google-account usage, skip signed-out sessions, and explain Google verification redirects (#5270, #5238, #5159). Thanks @ker2xu, @qhsailing, and @danielAck!
+- Muse (muse.ai): recognize logged-out landing pages and try the next browser session instead of failing action discovery (#5276, #5231). Thanks @lilinyue1005-web!
+- Muse Code: stop recommending Keychain Access permission edits that the CLI's partition-list resets undo (#5276, #5069). Thanks @pjmuller!
+- Claude: send the installed Claude Code version with OAuth usage requests so saved resets are reported again (#5273, #5260). Thanks @lizhuofei-felix!
+- Antigravity: include T3 Code ACP conversations in selected profile token history (#5153, #5151). Thanks @fcakyon!
+- Antigravity: restore macOS desktop quota discovery with current Hub launchers (2.34+) and update the OAuth Hub identity to 2.38.0 (#5288, #5164, #5147). Thanks @blinlee, @bdamokos, and @WiFi1226!
+- OpenAI API: show reported prepaid credits in the menu bar Balance element while keeping Admin API spend separate (#5229, #5203). Thanks @The-Minion-oOo!
+- Kimi: keep monthly and gift percentage captions language-neutral so they follow app-language changes (#5224, #5223). Thanks @LeoLin990405!
+- Kimi: explain when monthly Total usage is unavailable instead of implying unused Code windows guarantee monthly headroom (#5222, #5221). Thanks @LeoLin990405!
+- Grok: refresh wallet-only automatic menu bar layouts when prepaid credits change (#5134). Thanks @vincent-peng!
+- Mistral: keep same-session allowances and credits visible when browser billing is unavailable, without reporting missing spend as zero (#5205). Thanks @huaxel!
+- Cost: recover Codex scanning after its cache directory is deleted while the app is running (#5285, #5132). Thanks @janishahn!
+- CLI: share matching in-flight cost scans between `serve` snapshots and `/cost` requests (#5285, #5261). Thanks @marcus7989!
+- Cost: deduplicate Claude and Vertex responses with shared request IDs before building provider reports (#5254). Thanks @Chipagosfinest!
+- Google Developer Program: show "Not applied" for unclaimed monthly credits with no remaining balance (#5291, #5145, #5146). Thanks @djbclark!
+- Copilot: show usage as unavailable when token-billed seats return contradictory zero-use counters (#5291, #5227).
+- Doubao: use the current Coding Plan model alias for API-key usage probes (#5291, #5256).
+- Antigravity: keep validated token/cost history and resume large SQLite scans across refreshes, with WAL-aware invalidation and honest partial coverage (#5292, #5097). Thanks @zhiyue and @TsezzzRay!
+- Claude: show uncapped Enterprise monthly spend without a zero-dollar cap in the menu and CLI (#5266). Thanks @AsadShahid04!
+- Claude: keep the claude-swap Source picker beneath its integration toggle (#5202, #5191). Thanks @QuantIntellect!
+
+### Changed
+
+- Menu bar: show neutral DeepSeek and DeepInfra glyphs for balance-only providers instead of a binary full/empty meter, keeping balances, warnings and JSON (#5308, #5259). Thanks @WiFi1226!
+- Accounts: remember revealed healthy accounts per provider across menu opens, with a "Show fewer accounts" action to collapse them (#5308, #5193). Thanks @ndbroadbent!
+- Settings: sort Debug provider pickers by display name (#5282, #5142). Thanks @djbclark!
+- Antigravity: shorten and localize weekly menu bar labels while keeping full accessibility titles (#5148). Thanks @kyupark!
+- Docs: document DeepSeek browser-profile access troubleshooting and the separate app and CLI permissions (#5289, #5157, #5156). Thanks @caidwang!
+- Dependencies: update swift-crypto 5.2.0, swift-asn1 1.7.6, the Linux CLI SQLite runtime 3.54.1, and setup-node 7.2.0 (#5275).
+- Plugins: update the QuickJS-NG plugin engine to 0.18.0 with upstream memory-safety fixes (#5284).
+- Cost: avoid rewriting unchanged Codex day/model totals during active-session cache saves (#5182). Thanks @daniel-inderos!
+- Docs: document the community Doubao Ark balance plugin and its billing permissions (#5291, #5178). Thanks @dreameta!
+
+## 0.85.0 — 2026-11-21
+
+### Highlights
+
+- Providers: new TrustedRouter key limits and spend, MiMo Token Plan quotas, Notion AI personal allowances, Google Developer Program credits, and DeepSeek Platform spend. Grok prepaid credits reach the menu bar, OpenAI API snapshots carry the legacy credit balance, Helmcode shows billing-period credit usage, and Amp enterprise workspaces load with their recorded cost.
+- Cost: Claude and Pi cost by session and project, Codex Ultrafast and Fast pricing, filled-in Claude model prices, and a Models view in Usage & Spend.
+- Less repeated work: Usage & Spend stops reloading on every refresh tick (about 85% less background CPU at a 1-minute interval in a local profile), Codex cost-cache saves no longer rewrite ~100 MB, cancelled refreshes stop early, and Claude OAuth and Muse Code avoid repeated background Keychain prompts.
+- Claude accounts, CLI and server: claude-swap Overview, Plan Usage, tabs and shared cost follow the presented account, `codexbar serve` honors `allAccounts`, `dashboard --no-cost` skips cost work, and unknown `--provider` values are rejected.
+
+### Added
+
+- MiMo: add a Token Plan API-key source for China and Singapore, showing reported quota and reset dates without browser access (#5124, #5138). Thanks @whisky0809!
+- Grok: show prepaid Extra Usage Credits in the menu bar Balance element, including a zero balance, while respecting the optional-credits preference (#5127, #5138). Thanks @therealdeadfwd!
+- OpenAI API: include the remaining legacy API credit balance in provider cost snapshots, including CLI JSON, for downstream balance displays (#5109). Thanks @fcakyon!
+- CLI: add `codexbar dashboard --no-cost` for quota-only snapshots that skip cost refreshes (#5121, #5137). Thanks @get6!
+- Linux: add a pinned compact state to Quick View (#5130). Thanks @WizLiang!
+- Plugins: show point labels, values, and units when hovering detail-chart bars (#5092). Thanks @tangwz!
+- Browser cookies: support Chrome Dev in the shared browser import order while preserving explicit Chrome selections (#5136).
+- Notion AI: show personal Standard and Select monthly allowances alongside the separate workspace Notion Credits balance, preserving legacy windows, exact billing periods, and optional-usage visibility (#2888, #4919, #5102). Thanks @fakepooh and @KennyNoDie!
+- TrustedRouter: show the API key's remaining limit and daily, weekly, monthly, and total spend through the official key endpoint, including reservation-aware remaining amounts and explicit zero-dollar limits (#5119). Thanks @jperla!
 - Usage & Spend: include community plugins' existing cost usage in statistics and sharing without extra dashboard fetches or mixed provider identities (#5084). Thanks @tangwz!
 - Google Developer Program: show the current monthly Gen AI & Cloud credit of Google AI Pro and Ultra from the benefits page, using the signed-in browser session and finding the Google account that holds the credit (#5033, #5035). Thanks @fcakyon!
 - Pi: group local cost by session and project in the cost-history menu, Usage & Spend, and `codexbar cost --group-by session|project`, with JSON project totals and a one-time history rebuild (#4930, #5025). Thanks @oryband!
@@ -17,6 +136,20 @@
 
 ### Fixed
 
+- Codex: price native Ultrafast usage at the published, date-aware rates and keep its tier through cached history (#5133, #5139). Thanks @janishahn!
+- Codex: limit retained cost reports to the requested history period without discarding the wider cached history (#5125). Thanks @Yuxin-Qiao!
+- Muse (muse.ai): restore subscription discovery with immutable Next.js chunks, including stale-action recovery (#5093, #5095, #5120). Thanks @AnsonZhang0129, @ericgitlub, and @Kenlsc!
+- OpenAI API: honor the configured organization for legacy API credit balances without leaking the organization selection between token accounts (#5123, #5135). Thanks @Josephur!
+- Antigravity: discover the agy CLI bundled with Gemini.app after the existing CLI locations and shell lookups (#5113, #5135). Thanks @MaTouNB!
+- Claude: keep account tabs in numeric slot order when switching accounts (#5117). Thanks @sfxsalem!
+- Claude: make Plan Usage follow the presented claude-swap account instead of stale ambient history (#5110). Thanks @davisonio!
+- Claude Platform: keep balance reporting when credit grant details exceed the display limit (#5115). Thanks @Yuxin-Qiao!
+- Storage: keep Claude OAuth and Antigravity session locks in the user Application Support directory (#5122, #5137). Thanks @mrh-is!
+- HTTP server: honor `allAccounts` on `/usage`, isolate cached responses per request shape, and preserve explicit Claude token-account selection (#5098, #5099, #5137). Thanks @djbclark!
+- Cost history: align the model-list scrollbar with the menu edge (#5116). Thanks @soohanpark!
+- Cursor: restore Automatic local spend fallback for Tokscale JSON caches, preserving event snapshot deduplication and Manual credential boundaries (#5090). Thanks @vincent-peng!
+- Amp: load enterprise-paid workspaces, which report no balance, instead of failing with “Missing Amp usage data”, and show their 30-day recorded cost with daily cost, token, and model history from `amp usage --details` in the cost chart and Usage & Spend (#5128). Thanks @gmmeyer!
+- Claude: show the combined local cost history once below claude-swap account cards, as Codex does for its shared spend; Claude accounts mapped to their own config directory keep per-account cost (#5089). Thanks @michael0903!
 - Providers: stop cancelled refreshes before loading or attempting another browser-session candidate (#5085). Thanks @Lucenx9!
 - Plugins: align community-provider card headers with built-in cards and give refresh an explicit accessibility label (#5086). Thanks @tangwz!
 - Menu bar: preserve the full-size leading provider icon beside both text rows in high-contrast custom layouts (#5041). Thanks @deinspanjer and @nunoh!
@@ -48,11 +181,14 @@
 - Alibaba: read Team CLI seat quotas, retain browser fallback for unavailable credits, and recognize mainland Qwen aliases. (#5008) Thanks @yinjialu!
 - Share Stats: replace faint provider markers with recognizable provider icons in light and dark cards. (#5011) Thanks @Chipagosfinest!
 - Claude: finish the CLI `/usage` read as soon as a weekly-only plan's quota is drawn, instead of waiting out the 20-second probe timeout (#5066, #5070). Thanks @mjaverto!
-- Usage & Spend: stop reloading the shared dashboard, and rescanning Codex history, on every refresh tick when Grok, OpenAI API, OpenRouter, Mistral, xAI, or OpenCode Go is enabled; unchanged spend no longer counts as a new source revision, cutting background CPU by about 85% at a 1-minute refresh interval in a local profile (#5071).
+- Usage & Spend: stop reloading the shared dashboard, and rescanning Codex history, on every refresh tick when Grok, OpenAI API, OpenRouter, Mistral, xAI, DeepSeek, or OpenCode Go is enabled, including when DeepSeek or xAI report no spend analytics; unchanged spend no longer counts as a new source revision, cutting background CPU by about 85% at a 1-minute refresh interval in a local profile (#5071, #5141).
 - OpenCode Go: Auto waits at most 5 seconds for a large local history before returning remote quota, without showing partial history; without remote quota it still returns the local estimate, and the scan keeps warming the cache for a later refresh (#5060, #5062). Thanks @harjothkhara and @faresahmedbaianat-hash!
 
 ### Changed
 
+- Codex cost: avoid decoding saved file details twice during local cost reads (#5108, #5137). Thanks @tkafka!
+- Dependencies: update SweetCookieKit 0.6.0, Commander 0.3.1, swift-crypto 5.1.2, swift-log 1.17.2, swift-asn1 1.7.4, and the release Sparkle signing tools 2.10.1 (#5136).
+- Docs: restore the README introduction to the complete provider list and point provider-status instructions to General → Refreshing (#5114, #5105). Thanks @davisonio and @nunoh!
 - Performance: reduce refresh work by preparing only the requested provider's settings instead of every provider's settings (#5083).
 - Claude: reduce local-history memory by sharing identical quota-event buffers while preserving independent reporting windows and cache validation (#5014).
 - Widgets: show provider logos and improve low-quota bar contrast without changing layouts or refresh behavior (#4887). Thanks @Chipagosfinest!

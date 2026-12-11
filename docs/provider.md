@@ -87,6 +87,12 @@ selections remain isolated. Public exhaustive import APIs retain their array ret
 lazy candidates instead. The shared candidate retry runner checks cancellation before reading candidates and
 before attempts, so a cancelled refresh stops traversal even after a retryable authentication failure.
 
+Snapshot-backed spend sources keep a current-config publication even when a successful provider fetch explicitly
+reports unavailable analytics. That settled state stays unavailable in Overview and Usage & Spend; it is not zero
+spend and does not trigger an extra provider fetch when those surfaces fill missing data. Repeated unavailable
+results do not advertise a recovery to the dashboard. Missing publications,
+changed credentials or account scope, and failed refreshes that clear their publication still need a fetch.
+
 ### Provider architecture gatekeeper threat model
 
 `ProviderArchitectureGatekeeperTests` is a drift tripwire against honest architecture mistakes by future contributors
@@ -154,6 +160,8 @@ do not infer required inputs from fetch modes or supported credential types. Dec
 provider-local IDs, supported platforms, required inputs, and localized hints. Optional enrichment belongs in
 `optionalCapabilities`. Declarations contain names only and must never resolve secrets, inspect authentication,
 import browser data, start login, or fetch usage. See [the CLI setup contract](cli.md#configuration).
+Set `presentation.legacyMenuBarShowsBalance` to `false` when legacy percentage, pace and reset-time modes
+must retain their allowance metric. Explicit Balance elements still use the reported balance.
 
 ## Fetch strategies
 
@@ -165,6 +173,8 @@ A provider declares a pipeline of strategies, in priority order. Each strategy:
 
 The pipeline resolves to the best available strategy, and falls back on failure when allowed.
 Each run returns a `ProviderFetchOutcome` with **attempts + errors** for debug UI and CLI `--verbose`.
+Strategies are available and stop after a fetch error by default, letting fetch-time validation report precise errors.
+Override `isAvailable` for source/configuration guards and `shouldFallback` when another source may be tried.
 
 ## Host APIs are explicit, small, testable
 Expose a narrow set of protocols/structs that provider implementations can use:
@@ -241,8 +251,6 @@ struct ExampleFetchStrategy: ProviderFetchStrategy {
     let id: String = "example.cli"
     let kind: ProviderFetchKind = .cli
 
-    func isAvailable(_: ProviderFetchContext) async -> Bool { true }
-
     func fetch(_: ProviderFetchContext) async throws -> ProviderFetchResult {
         let usage = UsageSnapshot(
             primary: .init(usedPercent: 0, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
@@ -252,7 +260,6 @@ struct ExampleFetchStrategy: ProviderFetchStrategy {
         return self.makeResult(usage: usage, sourceLabel: "cli")
     }
 
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 }
 ```
 
