@@ -169,16 +169,37 @@ struct ProviderPluginCookieTransport: ProviderHTTPTransport {
         return URLSession(configuration: configuration)
     }()
 
+    /// Production clients are isolated here; synthetic/injected transports remain under the caller's control.
+    private var isolatedClient: ProviderHTTPClient? {
+        guard let client = self.base as? ProviderHTTPClient,
+              client === ProviderHTTPClient.shared || client === ProviderHTTPClient.gemini
+        else { return nil }
+        return client
+    }
+
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
         var request = request
         try self.jar.apply(to: &request, id: self.id)
-        // Synthetic/injected transports remain under the caller's control; the production default is isolated here.
-        if let client = self.base as? ProviderHTTPClient, client === ProviderHTTPClient.shared {
-            return try await Self.session.data(
-                for: request,
-                delegate: CookieRedirectDelegate(jar: self.jar, id: self.id))
+        guard self.isolatedClient != nil else { return try await self.base.data(for: request) }
+        let delegate = CookieRedirectDelegate(jar: self.jar, id: self.id)
+        if let session = self.proxiedSession(for: request, delegate: delegate) {
+            defer { session.finishTasksAndInvalidate() }
+            return try await session.data(for: request)
         }
-        return try await self.base.data(for: request)
+        return try await Self.session.data(for: request, delegate: delegate)
+    }
+
+    /// A short-lived proxied copy of the isolated session, or nil when no app proxy applies.
+    func proxiedSession(
+        for request: URLRequest,
+        delegate: CookieRedirectDelegate,
+        settings: ProviderProxySettings = .current) -> URLSession?
+    {
+        self.isolatedClient?.proxiedSession(
+            for: request,
+            settings: settings,
+            configuration: Self.session.configuration,
+            delegate: delegate)
     }
 
     final class CookieRedirectDelegate: NSObject, URLSessionTaskDelegate, Sendable {

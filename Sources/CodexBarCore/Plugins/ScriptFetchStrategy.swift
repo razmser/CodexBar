@@ -40,7 +40,7 @@ public final class ScriptFetchStrategy: ProviderFetchStrategy, @unchecked Sendab
     let resolveValues: ValuesResolver
     private let validateContext: ContextValidator
     private let isEnabled: EnabledResolver
-    private let transport: any ProviderHTTPTransport
+    let transport: any ProviderHTTPTransport
     let timeout: TimeInterval
     private let legacyCookieCacheDomain: String?
     private let lock = NSLock()

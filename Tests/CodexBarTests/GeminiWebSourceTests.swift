@@ -1,12 +1,12 @@
-import CodexBarCore
 import Foundation
 import Testing
 @testable import CodexBar
+@testable import CodexBarCore
 
 @MainActor
 struct GeminiWebSourceTests {
     @Test
-    func `only explicit web selection uses the Gemini app plugin`() async {
+    func `only explicit web selection uses the Gemini app plugin`() async throws {
         let descriptor = GeminiProviderDescriptor.descriptor
         #expect(!descriptor.metadata.usesAccountFallback)
         for mode in [ProviderSourceMode.auto, .api] {
@@ -18,7 +18,8 @@ struct GeminiWebSourceTests {
         }
         let web = await descriptor.fetchPlan.pipeline.resolveStrategies(self.context(source: .web))
         #expect(web.map(\.id) == ["gemini.web"])
-        #expect(web.first.map { $0 is ScriptFetchStrategy } == true)
+        let strategy = try #require(web.first as? ScriptFetchStrategy)
+        #expect((strategy.transport as? ProviderHTTPClient) === ProviderHTTPClient.gemini)
         #expect(descriptor.metadata.browserCookieOrder == ProviderBrowserCookieDefaults.defaultImportOrder)
     }
 

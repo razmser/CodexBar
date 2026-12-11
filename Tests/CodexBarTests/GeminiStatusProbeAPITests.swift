@@ -1,6 +1,6 @@
-import CodexBarCore
 import Foundation
 import Testing
+@testable import CodexBarCore
 #if canImport(Darwin)
 import Darwin
 #else
@@ -627,6 +627,53 @@ struct GeminiStatusProbeAPITests {
         let probe = GeminiStatusProbe(timeout: 1, homeDirectory: env.homeURL.path, dataLoader: dataLoader)
         _ = try await probe.fetch()
         #expect(seenProject.get() == projectId)
+    }
+
+    @Test
+    func `curl request pins the selected proxy and disables ambient curl configuration`() throws {
+        let env = try GeminiTestEnvironment()
+        defer { env.cleanup() }
+        let request = try URLRequest(url: #require(URL(string: "https://synthetic.invalid/usage")))
+        for (proxy, expected) in [
+            ("http://proxy.example:8080", "http://proxy.example:8080"),
+            ("http://proxy.example", "http://proxy.example:80"),
+            ("https://proxy.example", "https://proxy.example:443"),
+        ] {
+            let settings = ProviderProxySettings(url: proxy, providers: [.gemini])
+            let configURL = try GeminiStatusProbe.writeCurlRequest(request, to: env.homeURL, proxySettings: settings)
+            let lines = try Set(String(contentsOf: configURL, encoding: .utf8).components(separatedBy: .newlines))
+            #expect(lines.contains("proxy = \"\(expected)\""))
+            #expect(lines.contains(#"noproxy = "localhost,127.0.0.1,::1""#))
+            #expect(GeminiStatusProbe.curlArguments(for: configURL, proxySettings: settings)
+                == ["-q", "--config", configURL.path])
+        }
+
+        for settings in [
+            ProviderProxySettings(),
+            ProviderProxySettings(url: "http://proxy.example:8080", providers: [.claude]),
+        ] {
+            let configURL = try GeminiStatusProbe.writeCurlRequest(request, to: env.homeURL, proxySettings: settings)
+            let lines = try Set(String(contentsOf: configURL, encoding: .utf8).components(separatedBy: .newlines))
+            #expect(!lines.contains { $0.hasPrefix("proxy = ") || $0.hasPrefix("noproxy = ") })
+            #expect(GeminiStatusProbe.curlArguments(for: configURL, proxySettings: settings)
+                == ["--config", configURL.path])
+        }
+    }
+
+    @Test
+    func `curl failures never expose proxy credentials`() {
+        let settings = ProviderProxySettings(url: "http://user:secret@[proxy]:8080", providers: [.gemini])
+        let error = SubprocessRunnerError.nonZeroExit(
+            code: 5,
+            stderr: "curl: (5) Unsupported proxy syntax in 'http://user:secret@[proxy]:8080'")
+        let redacted = GeminiStatusProbe.redactingProxyCredentials(in: error, proxySettings: settings)
+        let description = redacted.localizedDescription
+        #expect(!description.contains("secret"))
+        #expect(!description.contains("user:"))
+        #expect(description.contains("Unsupported proxy syntax"))
+        let timeout = GeminiStatusProbe.redactingProxyCredentials(
+            in: SubprocessRunnerError.timedOut("gemini-api-curl"), proxySettings: settings)
+        #expect(timeout.localizedDescription == SubprocessRunnerError.timedOut("gemini-api-curl").localizedDescription)
     }
 
     @Test

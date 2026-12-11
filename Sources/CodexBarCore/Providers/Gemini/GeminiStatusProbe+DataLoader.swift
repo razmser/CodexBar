@@ -7,7 +7,7 @@ extension GeminiStatusProbe {
     public static func defaultDataLoader(for request: URLRequest) async throws -> (Data, URLResponse) {
         let loader = Self.dataLoaderWithCurlFallback(
             primary: { request in
-                try await ProviderHTTPClient.shared.data(for: request)
+                try await ProviderHTTPClient.gemini.data(for: request)
             },
             fallback: Self.curlDataLoader)
         return try await loader(request)
@@ -57,19 +57,41 @@ extension GeminiStatusProbe {
             try? fileManager.removeItem(at: tempDir)
         }
 
-        let configURL = try Self.writeCurlRequest(request, to: tempDir)
+        let proxySettings = ProviderProxySettings.current
+        let configURL = try Self.writeCurlRequest(request, to: tempDir, proxySettings: proxySettings)
 
-        let result = try await SubprocessRunner.run(
-            binary: "/usr/bin/curl",
-            arguments: ["--config", configURL.path],
-            environment: TTYCommandRunner.enrichedEnvironment(),
-            timeout: max(5, request.timeoutInterval + 2),
-            label: "gemini-api-curl")
+        let result: SubprocessResult
+        do {
+            result = try await SubprocessRunner.run(
+                binary: "/usr/bin/curl",
+                arguments: Self.curlArguments(for: configURL, proxySettings: proxySettings),
+                environment: TTYCommandRunner.enrichedEnvironment(),
+                timeout: max(5, request.timeoutInterval + 2),
+                label: "gemini-api-curl")
+        } catch {
+            throw Self.redactingProxyCredentials(in: error, proxySettings: proxySettings)
+        }
 
         return try Self.parseCurlDataLoaderResult(result.stdout, url: url)
     }
 
-    static func writeCurlRequest(_ request: URLRequest, to tempDir: URL) throws -> URL {
+    /// curl can echo the proxy URL in its diagnostics, and stderr becomes part of the displayed error.
+    static func redactingProxyCredentials(in error: Error, proxySettings: ProviderProxySettings) -> Error {
+        guard case let SubprocessRunnerError.nonZeroExit(code, stderr) = error else { return error }
+        return SubprocessRunnerError.nonZeroExit(code: code, stderr: proxySettings.redactingCredentials(in: stderr))
+    }
+
+    static func curlArguments(for configURL: URL, proxySettings: ProviderProxySettings = .current) -> [String] {
+        // When the config pins the app proxy, ignore ~/.curlrc so it cannot override it; `-q` must come first.
+        let arguments = ["--config", configURL.path]
+        return proxySettings.explicitPortURL(for: .gemini) == nil ? arguments : ["-q"] + arguments
+    }
+
+    static func writeCurlRequest(
+        _ request: URLRequest,
+        to tempDir: URL,
+        proxySettings: ProviderProxySettings = .current) throws -> URL
+    {
         guard let url = request.url else { throw URLError(.badURL) }
         let configURL = tempDir.appendingPathComponent("curl.conf")
         var config = [
@@ -79,6 +101,10 @@ extension GeminiStatusProbe {
             "url = \(Self.curlConfigQuote(url.absoluteString))",
             "max-time = \(max(1, Int(ceil(request.timeoutInterval))))",
         ]
+        if let proxyURL = proxySettings.explicitPortURL(for: .gemini) {
+            config.append("proxy = \(Self.curlConfigQuote(proxyURL))")
+            config.append("noproxy = \(Self.curlConfigQuote(ProviderProxySettings.cliNoProxy))")
+        }
 
         if let method = request.httpMethod, !method.isEmpty {
             config.append("request = \(Self.curlConfigQuote(method))")

@@ -13,11 +13,13 @@ struct ProxySettingsStoreTests {
         settings.httpsProxyURL = "http://127.0.0.1:8080"
         settings.setUsesHTTPSProxy(true, for: .codex)
         settings.setUsesHTTPSProxy(true, for: .claude)
+        settings.setUsesHTTPSProxy(true, for: .gemini)
         settings.setUsesHTTPSProxy(false, for: .codex)
 
         let reloaded = testSettingsStore(suiteName: #function, userDefaults: defaults)
         #expect(reloaded.httpsProxyURL == "http://127.0.0.1:8080")
         #expect(reloaded.usesHTTPSProxy(.claude))
+        #expect(reloaded.usesHTTPSProxy(.gemini))
         #expect(!reloaded.usesHTTPSProxy(.codex))
         #expect(!reloaded.usesHTTPSProxy(.openai))
 
@@ -26,6 +28,8 @@ struct ProxySettingsStoreTests {
         let openai = ProviderRegistry.makeEnvironment(
             base: [:], provider: .openai, settings: reloaded, tokenOverride: nil)
         #expect(claude["HTTPS_PROXY"] == reloaded.httpsProxyURL)
+        #expect(claude["NO_PROXY"] == "localhost,127.0.0.1,::1")
+        #expect(claude["no_proxy"] == claude["NO_PROXY"])
         #expect(openai["HTTPS_PROXY"] == nil)
         reloaded.httpsProxyURL = ""
         #expect(!reloaded.proxySettings.isEnabled(for: .claude))

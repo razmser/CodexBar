@@ -5,7 +5,8 @@ import Network
 
 /// App-owned proxy preferences. An empty URL leaves existing networking behavior untouched.
 public struct ProviderProxySettings: Sendable, Equatable {
-    public static let supportedProviders: [UsageProvider] = [.codex, .openai, .claude]
+    public static let supportedProviders: [UsageProvider] = [.codex, .openai, .claude, .gemini]
+    static let cliNoProxy = "localhost,127.0.0.1,::1"
 
     private static let lock = NSLock()
     private nonisolated(unsafe) static var stored = ProviderProxySettings()
@@ -40,6 +41,8 @@ public struct ProviderProxySettings: Sendable, Equatable {
               let scheme = components.scheme?.lowercased(), ["http", "https"].contains(scheme),
               let host = components.host, !host.isEmpty,
               components.user?.isEmpty != true,
+              // Decoded credentials reach proxy auth and CLI configs; control characters there can bypass the proxy.
+              !Self.containsControlCharacter(components.user), !Self.containsControlCharacter(components.password),
               components.query == nil, components.fragment == nil,
               components.path.isEmpty || components.path == "/"
         else { return nil }
@@ -47,6 +50,21 @@ public struct ProviderProxySettings: Sendable, Equatable {
         guard let port = UInt16(exactly: components.port ?? (usesTLS ? 443 : 80)), port > 0 else { return nil }
         // URLComponents retains IPv6 brackets; Network expects the bare address.
         return (host.trimmingCharacters(in: CharacterSet(charactersIn: "[]")), port, usesTLS)
+    }
+
+    private static func containsControlCharacter(_ value: String?) -> Bool {
+        value?.unicodeScalars.contains { $0.properties.generalCategory == .control } == true
+    }
+
+    /// Replaces every encoded and decoded form of the proxy credentials, e.g. in CLI diagnostics that echo the URL.
+    func redactingCredentials(in text: String) -> String {
+        guard let components = URLComponents(string: self.url) else { return text }
+        let secrets = Set([
+            components.percentEncodedUser, components.percentEncodedPassword, components.user, components.password,
+        ].compactMap(\.self).filter { !$0.isEmpty })
+        return secrets.sorted { $0.count > $1.count }.reduce(text) { text, secret in
+            text.replacingOccurrences(of: secret, with: "<redacted>")
+        }
     }
 
     private func enabledEndpoint(for provider: UsageProvider) -> (host: String, port: UInt16, usesTLS: Bool)? {
@@ -58,15 +76,25 @@ public struct ProviderProxySettings: Sendable, Equatable {
         self.enabledEndpoint(for: provider) != nil
     }
 
+    /// The enabled proxy URL with its effective port spelled out; CLI clients such as curl default to other ports.
+    func explicitPortURL(for provider: UsageProvider) -> String? {
+        guard let endpoint = self.enabledEndpoint(for: provider),
+              var components = URLComponents(string: self.url)
+        else { return nil }
+        components.scheme = endpoint.usesTLS ? "https" : "http"
+        components.port = Int(endpoint.port)
+        components.path = ""
+        return components.string
+    }
+
     public func environment(_ base: [String: String], for provider: UsageProvider) -> [String: String] {
         guard self.isEnabled(for: provider) else { return base }
         var environment = base
         environment["HTTPS_PROXY"] = self.url
         environment["https_proxy"] = self.url
         // CLI clients differ on which spelling wins. Keep loopback local without exempting provider hosts.
-        let loopback = "localhost,127.0.0.1,::1"
-        environment["NO_PROXY"] = loopback
-        environment["no_proxy"] = loopback
+        environment["NO_PROXY"] = Self.cliNoProxy
+        environment["no_proxy"] = Self.cliNoProxy
         return environment
     }
 

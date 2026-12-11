@@ -27,7 +27,7 @@ struct ProviderProxySettingsTests {
     @Test
     func `authenticated proxies decode credentials and preserve CLI URL encoding`() {
         let url = "https://proxy%40user:p%3Aa%25ss@proxy.example:8443"
-        let settings = ProviderProxySettings(url: url, providers: [.codex, .openai, .claude])
+        let settings = ProviderProxySettings(url: url, providers: [.codex, .openai, .claude, .gemini])
         #expect(settings.isValid)
         #expect(settings.credentials?.username == "proxy@user")
         #expect(settings.credentials?.password == "p:a%ss")
@@ -37,7 +37,7 @@ struct ProviderProxySettingsTests {
             #expect(settings.configurations(for: provider).count == 1)
             #expect(settings.configurations(for: provider).first?.allowFailover == false)
         }
-        #expect(settings.configurations(for: .gemini).isEmpty)
+        #expect(settings.configurations(for: .antigravity).isEmpty)
         #expect(ProviderProxySettings(url: "http://user@host").credentials?.password.isEmpty == true)
         #expect(ProviderProxySettings(url: "http://host").credentials == nil)
     }
@@ -76,6 +76,90 @@ struct ProviderProxySettingsTests {
         #expect(session.configuration.requestCachePolicy == .reloadIgnoringLocalCacheData)
         #expect(session.configuration.timeoutIntervalForResource == 90)
         #expect(session.delegate is ProviderHTTPRedirectGuardDelegate)
+    }
+
+    @Test
+    func `Gemini cookie transport proxies only through its isolated session`() throws {
+        #expect(ProviderHTTPClient.shared(for: .gemini) === ProviderHTTPClient.gemini)
+        let jar = ProviderPluginCookieJar()
+        let delegate = ProviderPluginCookieTransport.CookieRedirectDelegate(jar: jar, id: "gemini-cookie-test")
+        let request = try URLRequest(url: #require(URL(string: "https://gemini.google.com/usage")))
+        let settings = ProviderProxySettings(url: "http://localhost:8080", providers: [.gemini])
+        let gemini = ProviderPluginCookieTransport(base: ProviderHTTPClient.gemini, jar: jar, id: "gemini-cookie-test")
+
+        let session = try #require(gemini.proxiedSession(for: request, delegate: delegate, settings: settings))
+        defer { session.invalidateAndCancel() }
+        #expect(session.configuration.proxyConfigurations.count == 1)
+        #expect(session.configuration.httpCookieStorage == nil)
+        #expect(session.configuration.httpShouldSetCookies == false)
+        #expect(session.configuration.urlCredentialStorage == nil)
+        #expect(session.configuration.urlCache == nil)
+        #expect(session.delegate === delegate)
+
+        // Proxy off, or a client without a provider, keeps the shared isolated session.
+        #expect(gemini.proxiedSession(for: request, delegate: delegate, settings: ProviderProxySettings()) == nil)
+        let shared = ProviderPluginCookieTransport(base: ProviderHTTPClient.shared, jar: jar, id: "gemini-cookie-test")
+        #expect(shared.proxiedSession(for: request, delegate: delegate, settings: settings) == nil)
+        let injected = ProviderPluginCookieTransport(
+            base: ProviderHTTPClient(provider: .gemini), jar: jar, id: "gemini-cookie-test")
+        #expect(injected.proxiedSession(for: request, delegate: delegate, settings: settings) == nil)
+    }
+
+    @Test
+    func `CLI proxy URLs spell out the effective port`() {
+        let cases: [(String, String?)] = [
+            ("http://proxy.example", "http://proxy.example:80"),
+            ("https://proxy.example/", "https://proxy.example:443"),
+            ("HTTP://proxy.example:3128", "http://proxy.example:3128"),
+            ("http://[::1]", "http://[::1]:80"),
+            ("https://proxy%40user:p%3Aa%25ss@proxy.example", "https://proxy%40user:p%3Aa%25ss@proxy.example:443"),
+        ]
+        for (url, expected) in cases {
+            let settings = ProviderProxySettings(url: url, providers: [.gemini])
+            #expect(settings.explicitPortURL(for: .gemini) == expected)
+            #expect(settings.explicitPortURL(for: .codex) == nil)
+        }
+    }
+
+    @Test
+    func `proxy credentials with control characters are rejected everywhere`() {
+        let base = ["HOME": "/synthetic"]
+        for url in [
+            "http://user:p%0A@proxy.example:8080",
+            "http://user:p%0D@proxy.example:8080",
+            "http://us%0Aer:pass@proxy.example:8080",
+            "http://us%0Der@proxy.example:8080",
+            "http://us\rer@proxy.example:8080",
+        ] {
+            let settings = ProviderProxySettings(url: url, providers: [.gemini, .claude])
+            #expect(!settings.isValid)
+            #expect(!settings.isEnabled(for: .gemini))
+            #expect(settings.environment(base, for: .claude) == base)
+            #expect(settings.configurations(for: .claude).isEmpty)
+            #expect(settings.explicitPortURL(for: .gemini) == nil)
+        }
+        for url in [
+            "http://us%40er:p%3Aa%25ss@proxy.example:8080",
+            "http://us%E2%80%8Ber@proxy.example:8080",
+            "http://h\u{200B}x:1",
+        ] {
+            #expect(ProviderProxySettings(url: url, providers: [.gemini]).isEnabled(for: .gemini))
+        }
+    }
+
+    @Test
+    func `credential redaction covers encoded and decoded forms`() {
+        let settings = ProviderProxySettings(url: "http://proxy%40user:s%3Acret@[proxy]:8080", providers: [.gemini])
+        let stderr = """
+        curl: (5) Unsupported proxy syntax in 'http://proxy%40user:s%3Acret@[proxy]:8080'
+        user proxy@user password s:cret
+        """
+        let redacted = settings.redactingCredentials(in: stderr)
+        for secret in ["proxy%40user", "s%3Acret", "proxy@user", "s:cret"] {
+            #expect(!redacted.contains(secret))
+        }
+        #expect(redacted.contains("@[proxy]:8080"))
+        #expect(ProviderProxySettings(url: "http://proxy.example").redactingCredentials(in: stderr) == stderr)
     }
 
     @Test

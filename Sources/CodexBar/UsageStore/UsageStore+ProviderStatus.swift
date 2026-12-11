@@ -27,7 +27,9 @@ extension UsageStore {
                 status = summary.status
                 components = summary.components
             } else if let productID = meta.statusWorkspaceProductID {
-                status = try await ProviderStatusFetcher.fetchWorkspaceStatus(productID: productID)
+                status = try await ProviderStatusFetcher.fetchWorkspaceStatus(
+                    productID: productID,
+                    transport: ProviderHTTPClient.shared(for: provider))
             } else {
                 return
             }

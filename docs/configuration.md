@@ -312,7 +312,7 @@ the timer, and a new reorder restarts it. Reduce Motion disables the fade animat
 
 In **Settings → Advanced → HTTPS proxy**, enter a proxy URL such as
 `http://127.0.0.1:8080` and click **Apply**. Enable the switches for the providers
-that should use it: **Codex**, **OpenAI**, and **Claude**.
+that should use it: **Codex**, **OpenAI**, **Claude**, and **Gemini**.
 Each switch is independent and off by default.
 
 The app supports HTTP CONNECT proxies with `http://` or `https://` URLs and an
@@ -321,7 +321,9 @@ supported with `https://username:password@proxy.example:443`; percent-encode spe
 characters in the username and password. The URL is stored in local app preferences
 and masked in Settings. SOCKS URLs are not supported. Native HTTPS requests, OAuth token refreshes,
 provider status requests, and Codex's embedded dashboard use the selected proxy.
-CodexBar also passes `HTTPS_PROXY` and `https_proxy` to selected providers' CLI
+For Gemini this includes quota and OAuth token refresh requests made with Gemini CLI credentials, the curl
+fallback, and Gemini app usage.
+CodexBar also passes `HTTPS_PROXY` and `https_proxy` to Codex and Claude CLI
 subprocesses, including login. For these subprocesses it sets both `NO_PROXY` and
 `no_proxy` to `localhost,127.0.0.1,::1` so inherited exceptions cannot bypass the proxy for provider hosts.
 
