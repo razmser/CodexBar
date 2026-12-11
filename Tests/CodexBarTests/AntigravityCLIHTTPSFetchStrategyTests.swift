@@ -985,6 +985,22 @@ struct AntigravityCLIHTTPSFetchStrategyTests {
 }
 
 extension AntigravityCLIHTTPSFetchStrategyTests {
+    @Test
+    func `selected proxy skips external app and IDE quota refreshes and preserves account fallback`() async {
+        let settings = ProviderProxySettings(url: "http://proxy.invalid", providers: [.antigravity])
+        await ProviderProxySettings.$overrideForTesting.withValue(settings) {
+            let pipeline = AntigravityProviderDescriptor.descriptor.fetchPlan.pipeline
+            let cli = await pipeline.resolveStrategies(self.makeFetchContext(sourceMode: .cli))
+            let auto = await pipeline.resolveStrategies(self.makeFetchContext(
+                sourceMode: .auto,
+                selectedTokenAccountID: UUID()))
+            let statusLine = await pipeline.resolveStrategies(self.makeFetchContext(sourceMode: .statusline))
+            #expect(cli.map(\.id) == ["antigravity.cli-https", "antigravity.offline"])
+            #expect(auto.map(\.id) == ["antigravity.cli-https", "antigravity.oauth", "antigravity.offline"])
+            #expect(statusLine.map(\.id) == [AntigravityStatusLineFetchStrategy().id])
+        }
+    }
+
     @Test(arguments: [AntigravityStatusProbeError.notRunning, .missingCSRFToken], [
         AntigravityStatusProbeError.authenticationRequired,
         .apiError("quota request rejected"),

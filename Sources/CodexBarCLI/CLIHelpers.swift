@@ -189,13 +189,15 @@ extension CodexBarCLI {
 
     static func fetchStatus(
         for provider: UsageProvider,
-        transport: any ProviderHTTPTransport = ProviderHTTPClient(session: .shared)) async -> ProviderStatusPayload?
+        transport: (any ProviderHTTPTransport)? = nil) async -> ProviderStatusPayload?
     {
         let urlString = ProviderDescriptorRegistry.descriptor(for: provider).metadata.statusPageURL
         guard let urlString,
               let baseURL = URL(string: urlString) else { return nil }
         do {
-            let status = try await ProviderStatusFetcher.fetchStatus(from: baseURL, transport: transport)
+            let status = try await ProviderStatusFetcher.fetchStatus(
+                from: baseURL,
+                transport: transport ?? ProviderHTTPClient(session: .shared, provider: provider))
             return ProviderStatusPayload(
                 indicator: status.indicator,
                 description: status.description,

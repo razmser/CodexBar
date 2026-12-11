@@ -658,8 +658,13 @@ protocol ModelsDevHTTPTransport: Sendable {
 }
 
 struct URLSessionModelsDevTransport: ModelsDevHTTPTransport {
+    var provider: UsageProvider?
+
     func data(for request: URLRequest) async throws -> (Data, URLResponse) {
-        try await URLSession.shared.data(for: request)
+        if let provider {
+            return try await ProviderHTTPClient(session: .shared, provider: provider).data(for: request)
+        }
+        return try await URLSession.shared.data(for: request)
     }
 }
 

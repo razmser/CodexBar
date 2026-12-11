@@ -645,6 +645,7 @@ extension CodexBarCLI {
     }
 
     static func runServe(_ values: ParsedValues) async {
+        ProviderProxySettings.configureServeHelper(environment: ProcessInfo.processInfo.environment)
         let output = CLIOutputPreferences(format: .json, jsonOnly: true, pretty: false)
         let port = Self.decodeServePort(from: values)
         let host = Self.decodeServeHost(from: values)

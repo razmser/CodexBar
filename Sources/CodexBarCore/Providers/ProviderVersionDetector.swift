@@ -35,7 +35,8 @@ public enum ProviderVersionDetector {
     #if DEBUG
     public nonisolated(unsafe) static var whichHook: ((String) -> String?)?
     public nonisolated(unsafe) static var attributesHook: ((String) -> [FileAttributeKey: Any]?)?
-    public nonisolated(unsafe) static var runClaudeVersionHook: ((String) throws -> TTYCommandRunner.Result?)?
+    public nonisolated(unsafe) static var runClaudeVersionHook: (
+        (String, [String: String]) throws -> TTYCommandRunner.Result?)?
     public nonisolated(unsafe) static var nowHook: (() -> Date)?
 
     public static func resetHooksAndCache() {
@@ -93,21 +94,36 @@ public enum ProviderVersionDetector {
             inode: inode)
     }
 
+    /// The version probe never receives the fetch environment, which can carry selected-account credentials.
+    static func claudeVersionCommandEnvironment(
+        processEnvironment: [String: String] = ProcessInfo.processInfo.environment) -> [String: String]
+    {
+        var env = processEnvironment
+        env.removeValue(forKey: ClaudeOAuthCredentialsStore.environmentTokenKey)
+        env.removeValue(forKey: ClaudeOAuthCredentialsStore.environmentScopesKey)
+        for key in ClaudeAdminAPISettingsReader.apiKeyEnvironmentKeys {
+            env.removeValue(forKey: key)
+        }
+        return ProviderProxySettings.current.environment(env, for: .claude)
+    }
+
     private static func runClaudeVersionCommand(path: String) -> String? {
-        let run: (String) throws -> TTYCommandRunner.Result? = { binary in
+        let environment = self.claudeVersionCommandEnvironment()
+        let run: (String, [String: String]) throws -> TTYCommandRunner.Result? = { binary, environment in
             try TTYCommandRunner().run(
                 binary: binary,
                 send: "",
                 options: TTYCommandRunner.Options(
                     timeout: 5.0,
                     extraArgs: ["--version"],
+                    baseEnvironment: environment,
                     initialDelay: 0.0,
                     useProviderProbeWorkingDirectory: true))
         }
         #if DEBUG
-        let commandResult = try? (self.runClaudeVersionHook ?? run)(path)
+        let commandResult = try? (self.runClaudeVersionHook ?? run)(path, environment)
         #else
-        let commandResult = try? run(path)
+        let commandResult = try? run(path, environment)
         #endif
 
         guard let commandResult,
@@ -249,13 +265,14 @@ public enum ProviderVersionDetector {
 
     public static func codexVersion() -> String? {
         guard let path = TTYCommandRunner.which(CodexProviderDescriptor.descriptor.cli.name) else { return nil }
+        let env = ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .codex)
         let candidates = [
             ["--version"],
             ["version"],
             ["-v"],
         ]
         for args in candidates {
-            if let version = Self.run(path: path, args: args) {
+            if let version = Self.run(path: path, args: args, environment: env) {
                 return version
             }
         }
@@ -263,7 +280,7 @@ public enum ProviderVersionDetector {
     }
 
     public static func geminiVersion() -> String? {
-        let env = ProcessInfo.processInfo.environment
+        let env = ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .gemini)
         guard let path = BinaryLocator.resolveGeminiBinary(env: env, loginPATH: nil)
             ?? TTYCommandRunner.which(GeminiProviderDescriptor.descriptor.cli.name) else { return nil }
         let candidates = [
@@ -271,7 +288,7 @@ public enum ProviderVersionDetector {
             ["-v"],
         ]
         for args in candidates {
-            if let version = Self.run(path: path, args: args) {
+            if let version = Self.run(path: path, args: args, environment: env) {
                 return version
             }
         }

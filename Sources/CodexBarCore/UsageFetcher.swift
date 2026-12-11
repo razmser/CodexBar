@@ -1034,7 +1034,7 @@ private final class CodexRPCClient: @unchecked Sendable {
             env: env,
             loginPATH: loginPATH)
 
-        self.process.environment = env
+        self.process.environment = ProviderProxySettings.current.environment(env, for: .codex)
         self.process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         self.process.arguments = [resolvedExec] + arguments
         self.process.standardInput = self.stdin.pipe

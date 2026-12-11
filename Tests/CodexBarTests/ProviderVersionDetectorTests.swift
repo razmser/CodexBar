@@ -115,7 +115,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -126,6 +126,48 @@ final class ProviderVersionDetectorTests: XCTestCase {
         let second = Self.userInitiatedClaudeVersion()
         XCTAssertEqual(second, "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
+    }
+
+    func test_claudeVersion_commandEnvironmentDropsFetchCredentialsAndAddsProxy() {
+        let captured = LockedEnvironmentBox()
+        self.configureClaudeVersionHooks(state: MockDetectorState())
+        ProviderVersionDetector.runClaudeVersionHook = { _, environment in
+            captured.set(environment)
+            return .init(text: "claude-code 2.1.70", completion: .processExited(status: 0))
+        }
+        let fetchEnvironment = [
+            ClaudeOAuthCredentialsStore.environmentTokenKey: "selected-account-token",
+            ClaudeAdminAPISettingsReader.adminAPIKeyEnvironmentKey: "sk-ant-admin-test",
+            "CODEXBAR_TEST_FETCH_ONLY": "1",
+        ]
+        let proxy = ProviderProxySettings(url: "http://127.0.0.1:3128", providers: [.claude])
+
+        let version = ProviderProxySettings.$overrideForTesting.withValue(proxy) {
+            ProviderInteractionContext.$current.withValue(.userInitiated) {
+                ProviderVersionDetector.claudeVersion(environment: fetchEnvironment)
+            }
+        }
+
+        XCTAssertEqual(version, "claude-code 2.1.70")
+        let environment = captured.value
+        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentTokenKey])
+        XCTAssertNil(environment[ClaudeAdminAPISettingsReader.adminAPIKeyEnvironmentKey])
+        XCTAssertNil(environment["CODEXBAR_TEST_FETCH_ONLY"])
+        XCTAssertEqual(environment["HTTPS_PROXY"], "http://127.0.0.1:3128")
+    }
+
+    func test_claudeVersionCommandEnvironment_scrubsInheritedCredentials() {
+        let environment = ProviderVersionDetector.claudeVersionCommandEnvironment(processEnvironment: [
+            ClaudeOAuthCredentialsStore.environmentTokenKey: "token",
+            ClaudeOAuthCredentialsStore.environmentScopesKey: "scopes",
+            ClaudeAdminAPISettingsReader.alternateAdminAPIKeyEnvironmentKey: "sk-ant-admin-test",
+            "PATH": "/usr/bin",
+        ])
+
+        XCTAssertEqual(environment["PATH"], "/usr/bin")
+        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentTokenKey])
+        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentScopesKey])
+        XCTAssertNil(environment[ClaudeAdminAPISettingsReader.alternateAdminAPIKeyEnvironmentKey])
     }
 
     func test_claudeVersion_productionPathProof() {
@@ -139,7 +181,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -285,7 +327,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -319,7 +361,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -347,7 +389,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: inode),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -378,7 +420,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -408,7 +450,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -432,7 +474,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in state.increment() }
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -455,7 +497,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in state.increment() }
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -477,7 +519,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in state.increment() }
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -504,7 +546,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in state.increment() }
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -525,7 +567,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             state.increment()
         }
 
@@ -545,7 +587,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in state.increment() }
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
     }
 
     private static func userInitiatedClaudeVersion() -> String? {
@@ -565,5 +607,18 @@ final class ProviderVersionDetectorTests: XCTestCase {
         try Data(#"{"oauthAccount":{"accountUuid":"\#(accountID)"}}"#.utf8)
             .write(to: configURL, options: .atomic)
         return (root: root, environment: ["CLAUDE_CONFIG_DIR": root.path])
+    }
+}
+
+private final class LockedEnvironmentBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var environment: [String: String] = [:]
+
+    var value: [String: String] {
+        self.lock.withLock { self.environment }
+    }
+
+    func set(_ environment: [String: String]) {
+        self.lock.withLock { self.environment = environment }
     }
 }

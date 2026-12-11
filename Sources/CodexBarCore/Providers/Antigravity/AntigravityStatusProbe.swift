@@ -923,6 +923,9 @@ public struct AntigravityStatusProbe: Sendable {
     public func fetch(matchingAccountEmail expectedAccountEmail: String? = nil) async throws
         -> AntigravityStatusSnapshot
     {
+        guard !ProviderProxySettings.current.isEnabled(for: .antigravity) else {
+            throw AntigravityStatusProbeError.notRunning
+        }
         let deadline = Self.deadlineNow().addingTimeInterval(self.timeout)
         let processInfos = try await Self.detectProcessInfos(timeout: self.timeout, scope: self.processScope)
         let result = try await Self.fetchProcessSnapshots(processInfos: processInfos) { processInfo in
@@ -942,6 +945,7 @@ public struct AntigravityStatusProbe: Sendable {
     }
 
     public func fetchPlanInfoSummary() async throws -> AntigravityPlanInfoSummary? {
+        guard !ProviderProxySettings.current.isEnabled(for: .antigravity) else { return nil }
         let processInfo = try await Self.detectProcessInfo(timeout: self.timeout)
         let ports = try await Self.listeningPorts(pid: processInfo.pid, timeout: self.timeout)
         let endpoint = try await Self.resolveWorkingEndpoint(

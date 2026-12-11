@@ -58,6 +58,69 @@ struct AntigravityBinaryLocatorTests {
     }
 
     @Test
+    func `proxy selection finds the native agy behind a shell wrapper on PATH`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let wrapper = root.appendingPathComponent("bin/agy")
+        let native = root.appendingPathComponent("native/agy")
+        for file in [wrapper, native] {
+            try FileManager.default.createDirectory(
+                at: file.deletingLastPathComponent(),
+                withIntermediateDirectories: true)
+        }
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: wrapper)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper.path)
+        try FileManager.default.createSymbolicLink(at: native, withDestinationURL: URL(fileURLWithPath: "/bin/sh"))
+        let path = [wrapper, native].map { $0.deletingLastPathComponent().path }
+        for (provider, expected) in [(UsageProvider.antigravity, native), (.gemini, wrapper)] {
+            let settings = ProviderProxySettings(url: "http://proxy.invalid", providers: [provider])
+            ProviderProxySettings.$overrideForTesting.withValue(settings) {
+                #expect(BinaryLocator.resolveAntigravityBinary(env: [:], loginPATH: path) == expected.path)
+            }
+        }
+    }
+
+    @Test(.timeLimit(.minutes(1)))
+    func `native executable check rejects a FIFO without blocking and accepts symlinked binaries`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let fifo = root.appendingPathComponent("agy")
+        #expect(mkfifo(fifo.path, 0o700) == 0)
+        #expect(FileManager.default.isExecutableFile(atPath: fifo.path))
+        let link = root.appendingPathComponent("linked-agy")
+        try FileManager.default.createSymbolicLink(at: link, withDestinationURL: URL(fileURLWithPath: "/bin/sh"))
+
+        let start = Date()
+        #expect(!BinaryLocator.isNativeExecutable(at: fifo))
+        #expect(Date().timeIntervalSince(start) < 2)
+        #expect(BinaryLocator.isNativeExecutable(at: link))
+    }
+
+    @Test
+    func `install detection still reports a shell wrapper agy while the proxy is on`() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let wrapper = root.appendingPathComponent("bin/agy")
+        try FileManager.default.createDirectory(
+            at: wrapper.deletingLastPathComponent(),
+            withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: wrapper)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: wrapper.path)
+        let path = [wrapper.deletingLastPathComponent().path]
+        let settings = ProviderProxySettings(url: "http://proxy.invalid", providers: [.antigravity])
+        ProviderProxySettings.$overrideForTesting.withValue(settings) {
+            #expect(BinaryLocator.resolveAntigravityBinary(
+                env: [:],
+                loginPATH: path,
+                commandV: { _, _, _, _ in nil },
+                home: root.path,
+                forLaunch: false) == wrapper.path)
+            #expect(GeminiConsumerTierMigration.isAntigravityAvailable(env: [:], loginPATH: path))
+        }
+    }
+
+    @Test
     func `without override well known paths still resolve`() {
         let homebrewPath = "/opt/homebrew/bin/agy"
         let fileManager = AntigravityLocatorMockFileManager(executables: [homebrewPath])

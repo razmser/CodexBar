@@ -207,7 +207,7 @@ struct ClaudeVersionRecoveryTests {
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _ in
+        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
             probe.recordCall()
             return TTYCommandRunner.Result(
                 text: "2.1.229 (Claude Code)",

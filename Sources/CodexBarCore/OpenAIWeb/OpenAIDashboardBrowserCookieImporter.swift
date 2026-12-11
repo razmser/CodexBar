@@ -521,8 +521,7 @@ public struct OpenAIDashboardBrowserCookieImporter {
             return .loginRequired(candidate: candidate)
         }
 
-        let scratch = WKWebsiteDataStore.nonPersistent()
-        scratch.proxyConfigurations = ProviderProxySettings.current.configurations(for: .codex)
+        let scratch = OpenAIDashboardWebsiteDataStore.configureProxy(for: .nonPersistent())
         try await self.setCookies(candidate.cookies, into: scratch, deadline: deadline)
 
         do {

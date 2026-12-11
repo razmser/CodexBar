@@ -480,7 +480,7 @@ actor ClaudeCLISession {
         // already dropped, so the replay loses unchanged cells such as "Current week (all models)". The classic
         // renderer draws the panel into fresh rows. This variable overrides CLAUDE_CODE_NO_FLICKER and `tui`.
         env["CLAUDE_CODE_DISABLE_ALTERNATE_SCREEN"] = "1"
-        return env
+        return ProviderProxySettings.current.environment(env, for: .claude)
     }
 
     #if canImport(Darwin)

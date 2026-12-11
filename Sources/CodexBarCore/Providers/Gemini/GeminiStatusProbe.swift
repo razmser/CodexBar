@@ -1189,7 +1189,7 @@ extension GeminiStatusProbe {
     }
 
     fileprivate static func discoverOAuthCredentialsFromInstalledCLI() -> GeminiOAuthConfig.ClientCredentials? {
-        let env = ProcessInfo.processInfo.environment
+        let env = ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .gemini)
 
         guard let geminiPath = BinaryLocator.resolveGeminiBinary(
             env: env,

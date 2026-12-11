@@ -42,7 +42,7 @@ struct CodexAppServerDaemon {
     }
 
     private static func readVersionOutput(environment: [String: String]) async throws -> String {
-        var env = environment
+        var env = ProviderProxySettings.current.environment(environment, for: .codex)
         let loginPATH = LoginShellPathCache.shared.current
         env["PATH"] = PathBuilder.effectivePATH(purposes: [.rpc, .nodeTooling], env: env, loginPATH: loginPATH)
         guard let binary = BinaryLocator.resolveCodexBinary(env: env, loginPATH: loginPATH) else {

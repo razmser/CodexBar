@@ -238,23 +238,9 @@ public struct RemoteSessionFetcher: Sendable {
         guard !url.path.lowercased().contains(".app/"),
               FileManager.default.isExecutableFile(atPath: url.path),
               let values = try? url.resourceValues(forKeys: [.isRegularFileKey]), values.isRegularFile == true,
-              let file = try? FileHandle(forReadingFrom: url)
+              BinaryLocator.isNativeExecutable(at: url)
         else { return false }
-        defer { try? file.close() }
-        guard let bytes = try? file.read(upToCount: 4), bytes.count == 4 else { return false }
-        let magic = bytes.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
-        // Mach-O (including universal binaries) or ELF, never a wrapper that could launch the app.
-        return [
-            0xFEED_FACE,
-            0xCEFA_EDFE,
-            0xFEED_FACF,
-            0xCFFA_EDFE,
-            0xCAFE_BABE,
-            0xBEBA_FECA,
-            0xCAFE_BABF,
-            0xBFBA_FECA,
-            0x7F45_4C46,
-        ].contains(magic)
+        return true
     }
 
     private func findExecutable(_ name: String, environment: [String: String]) -> String? {

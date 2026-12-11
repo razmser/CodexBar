@@ -31,7 +31,22 @@ extension OpenCodexUsageStore {
     /// Fresh-load refresh only. Cached snapshots remain synchronous and never start network work.
     public static func refreshPricingIfNeeded(entries: [OpenCodexUsageEntry], now: Date) async {
         guard !TestProcessSafety.isRunning else { return }
-        await self.refreshPricingIfNeeded(entries: entries, now: now, cacheRoot: nil, client: ModelsDevClient())
+        let client = ModelsDevClient(transport: URLSessionModelsDevTransport(
+            provider: self.pricingProxyProvider(entries: entries, settings: .current)))
+        await self.refreshPricingIfNeeded(entries: entries, now: now, cacheRoot: nil, client: client)
+    }
+
+    /// The shared catalog may price several subscriptions in one request; use the first proxied one.
+    static func pricingProxyProvider(
+        entries: [OpenCodexUsageEntry],
+        settings: ProviderProxySettings) -> UsageProvider?
+    {
+        guard ProviderProxySettings.supportedProviders.contains(where: settings.isEnabled(for:)) else { return nil }
+        return entries.lazy.compactMap { entry -> UsageProvider? in
+            guard case let .subscription(provider) = OpenCodexRouteDispatcher.route(
+                provider: entry.provider, modelName: entry.model) else { return nil }
+            return provider
+        }.first(where: settings.isEnabled(for:))
     }
 
     static func refreshPricingIfNeeded(

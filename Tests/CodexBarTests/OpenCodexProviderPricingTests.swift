@@ -470,6 +470,22 @@ struct OpenCodexProviderPricingTests {
         return calendar
     }
 
+    @Test
+    func `pricing lookup uses the first proxied subscription provider and none while proxies are off`() {
+        let entries = [
+            Self.entry(provider: "kimi-coding", model: "kimi-k2"),
+            Self.entry(provider: "openai", model: "gpt-5.4"),
+        ]
+        let url = "http://127.0.0.1:3128"
+        #expect(OpenCodexUsageStore.pricingProxyProvider(entries: entries, settings: .init()) == nil)
+        #expect(OpenCodexUsageStore.pricingProxyProvider(
+            entries: entries, settings: .init(url: url)) == nil)
+        #expect(OpenCodexUsageStore.pricingProxyProvider(
+            entries: entries, settings: .init(url: url, providers: [.claude])) == nil)
+        #expect(OpenCodexUsageStore.pricingProxyProvider(
+            entries: entries, settings: .init(url: url, providers: [.codex])) == .codex)
+    }
+
     private static func entry(provider: String, model: String) -> OpenCodexUsageEntry {
         OpenCodexUsageEntry(
             requestID: "request",

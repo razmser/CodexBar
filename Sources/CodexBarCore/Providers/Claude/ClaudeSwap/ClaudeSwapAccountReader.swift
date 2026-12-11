@@ -111,7 +111,7 @@ public enum ClaudeSwapAccountReader {
         let result = try await SubprocessRunner.run(
             binary: binary,
             arguments: arguments,
-            environment: ProcessInfo.processInfo.environment,
+            environment: ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .claude),
             timeout: timeout,
             acceptsNonZeroExit: acceptsNonZeroExit,
             label: label)
@@ -133,7 +133,7 @@ public enum ClaudeSwapAccountReader {
         let result = try await SubprocessRunner.runToCompletion(
             binary: binary,
             arguments: arguments,
-            environment: ProcessInfo.processInfo.environment,
+            environment: ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .claude),
             acceptsNonZeroExit: acceptsNonZeroExit,
             label: label)
         guard result.stdout.utf8.count <= self.maxOutputBytes else {

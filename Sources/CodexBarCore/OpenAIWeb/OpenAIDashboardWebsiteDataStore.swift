@@ -19,6 +19,7 @@ public enum OpenAIDashboardWebsiteDataStore {
     /// Cached data store instances keyed by the same account identifier WebKit persists.
     /// Using the same instance ensures stable object identity for WebView cache lookups.
     private static var cachedStores: [UUID: WKWebsiteDataStore] = [:]
+    private static let proxyStores = OpenAIDashboardProxyStores()
     private static var sweepInProgress = false
 
     /// Reclaim old HTTP caches, including stores whose historical account mapping is unknown.
@@ -109,9 +110,15 @@ public enum OpenAIDashboardWebsiteDataStore {
         scope: CookieHeaderCache.Scope? = nil) -> WKWebsiteDataStore
     {
         let store = self.cachedStore(forAccountEmail: email, scope: scope)
-        // Refreshed on every lookup so dashboard scrapes and the purchase window pick up proxy changes.
-        store.proxyConfigurations = ProviderProxySettings.current.configurations(for: .codex)
-        return store
+        return self.configureProxy(for: store)
+    }
+
+    static func configureProxy(for store: WKWebsiteDataStore) -> WKWebsiteDataStore {
+        self.proxyStores.configure(store, settings: .current)
+    }
+
+    package static func updateProxy(settings: ProviderProxySettings) {
+        self.proxyStores.update(settings)
     }
 
     private static func cachedStore(
@@ -204,4 +211,30 @@ public enum OpenAIDashboardWebsiteDataStore {
         return UUID(uuid: uuidBytes)
     }
 }
+
+/// Keeps already-open purchase windows, cached dashboards, and temporary validation stores on the current route.
+@MainActor
+final class OpenAIDashboardProxyStores {
+    private let stores = NSHashTable<WKWebsiteDataStore>.weakObjects()
+    private var appliedURL: String?
+
+    func configure(_ store: WKWebsiteDataStore, settings: ProviderProxySettings) -> WKWebsiteDataStore {
+        self.update(settings)
+        if !self.stores.contains(store) {
+            store.proxyConfigurations = settings.configurations(for: .codex)
+            self.stores.add(store)
+        }
+        return store
+    }
+
+    func update(_ settings: ProviderProxySettings) {
+        let url = settings.isEnabled(for: .codex) ? settings.url : nil
+        guard self.appliedURL != url else { return }
+        self.appliedURL = url
+        for store in self.stores.allObjects {
+            store.proxyConfigurations = settings.configurations(for: .codex)
+        }
+    }
+}
+
 #endif

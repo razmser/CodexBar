@@ -5,16 +5,50 @@ import Network
 
 /// App-owned proxy preferences. An empty URL leaves existing networking behavior untouched.
 public struct ProviderProxySettings: Sendable, Equatable {
-    public static let supportedProviders: [UsageProvider] = [.codex, .openai, .claude, .gemini]
+    public static let supportedProviders: [UsageProvider] = [.codex, .openai, .claude, .gemini, .antigravity]
     static let cliNoProxy = "localhost,127.0.0.1,::1"
 
+    @TaskLocal static var overrideForTesting: ProviderProxySettings?
     private static let lock = NSLock()
     private nonisolated(unsafe) static var stored = ProviderProxySettings()
 
-    /// Settings consulted by provider clients at request time. Only the app process updates it.
+    private nonisolated(unsafe) static var helperSettings: (@Sendable () -> ProviderProxySettings)?
+    package static let appHelperDomainKey = "CODEXBAR_SERVE_APP_DEFAULTS_DOMAIN"
+    /// App preference keys, shared by SettingsStore and the serve helper reader.
+    package static let urlDefaultsKey = "httpsProxyURL"
+    package static let providersDefaultsKey = "httpsProxyProviders"
+
+    /// The app publishes settings in memory. Its bundled serve helper reads the launching app's preferences.
     public static var current: ProviderProxySettings {
-        get { self.lock.withLock { self.stored } }
+        get {
+            if let overrideForTesting { return overrideForTesting }
+            let (stored, read) = self.lock.withLock { (self.stored, self.helperSettings) }
+            return read?() ?? stored
+        }
         set { self.lock.withLock { self.stored = newValue } }
+    }
+
+    package static func configureServeHelper(environment: [String: String]) {
+        #if os(macOS)
+        guard let domain = environment[self.appHelperDomainKey],
+              ["com.steipete.codexbar", "com.steipete.codexbar.debug"].contains(domain) else { return }
+        self.lock.withLock {
+            self.helperSettings = {
+                let app = domain as CFString
+                CFPreferencesSynchronize(app, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+                let keys = [Self.urlDefaultsKey, Self.providersDefaultsKey] as CFArray
+                let values = CFPreferencesCopyMultiple(keys, app, kCFPreferencesCurrentUser, kCFPreferencesAnyHost)
+                return Self(appPreferences: values as? [String: Any] ?? [:])
+            }
+        }
+        #endif
+    }
+
+    init(appPreferences: [String: Any]) {
+        self.init(
+            url: appPreferences[Self.urlDefaultsKey] as? String ?? "",
+            providers: Set((appPreferences[Self.providersDefaultsKey] as? [String] ?? [])
+                .compactMap(UsageProvider.init(rawValue:))))
     }
 
     public var url: String
@@ -88,10 +122,11 @@ public struct ProviderProxySettings: Sendable, Equatable {
     }
 
     public func environment(_ base: [String: String], for provider: UsageProvider) -> [String: String] {
-        guard self.isEnabled(for: provider) else { return base }
+        guard let url = self.explicitPortURL(for: provider) else { return base }
         var environment = base
-        environment["HTTPS_PROXY"] = self.url
-        environment["https_proxy"] = self.url
+        for key in ["HTTP_PROXY", "http_proxy", "HTTPS_PROXY", "https_proxy", "ALL_PROXY", "all_proxy"] {
+            environment[key] = url
+        }
         // CLI clients differ on which spelling wins. Keep loopback local without exempting provider hosts.
         environment["NO_PROXY"] = Self.cliNoProxy
         environment["no_proxy"] = Self.cliNoProxy

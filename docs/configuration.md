@@ -312,7 +312,7 @@ the timer, and a new reorder restarts it. Reduce Motion disables the fade animat
 
 In **Settings → Advanced → HTTPS proxy**, enter a proxy URL such as
 `http://127.0.0.1:8080` and click **Apply**. Enable the switches for the providers
-that should use it: **Codex**, **OpenAI**, **Claude**, and **Gemini**.
+that should use it: **Codex**, **OpenAI**, **Claude**, **Gemini**, and **Antigravity**.
 Each switch is independent and off by default.
 
 The app supports HTTP CONNECT proxies with `http://` or `https://` URLs and an
@@ -323,14 +323,18 @@ and masked in Settings. SOCKS URLs are not supported. Native HTTPS requests, OAu
 provider status requests, and Codex's embedded dashboard use the selected proxy.
 For Gemini this includes quota and OAuth token refresh requests made with Gemini CLI credentials, the curl
 fallback, and Gemini app usage.
-CodexBar also passes `HTTPS_PROXY` and `https_proxy` to Codex and Claude CLI
-subprocesses, including login. For these subprocesses it sets both `NO_PROXY` and
-`no_proxy` to `localhost,127.0.0.1,::1` so inherited exceptions cannot bypass the proxy for provider hosts.
+The app also routes configured HTTP provider endpoints and provider-specific pricing lookups through the proxy.
+For Codex, Claude, Gemini, and Antigravity CLI commands it starts, CodexBar sets the upper- and lowercase
+`HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY` variables to the proxy URL and `NO_PROXY` and `no_proxy` to
+`localhost,127.0.0.1,::1`, replacing inherited values. Each CLI applies these variables with its own rules.
+For [Antigravity](antigravity.md#proxy-settings), CodexBar skips quota refreshes through an already-running
+desktop app, IDE, or user-launched `agy` when the switch is on.
+Sign-in pages and links opened in an external browser use that browser’s own network settings.
 
-Changes apply to new requests. Invalid URLs cannot be applied. Clearing the URL
-restores existing network behavior while keeping provider selections. Unselected
-providers retain their existing system and environment proxy settings. This does
-not change the shell environment, system proxy, or standalone `codexbar` CLI.
+Changes apply to new requests, including those from the bundled HTTP server started in Settings.
+Invalid URLs cannot be applied. Clearing the URL restores existing network behavior while keeping
+provider selections. Unselected providers retain their existing system and environment proxy settings.
+The shell environment, system proxy, and independently launched `codexbar` CLI keep their existing settings.
 These preferences are stored locally on this Mac and are not synced with iCloud.
 
 ## iCloud sync

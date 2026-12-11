@@ -26,7 +26,7 @@ protocol AntigravityCLIProcessHandle: AnyObject, Sendable {
 }
 
 protocol AntigravityCLIProcessLaunching: Sendable {
-    func launch(binary: String) throws -> any AntigravityCLIProcessHandle
+    func launch(binary: String, proxySettings: ProviderProxySettings) throws -> any AntigravityCLIProcessHandle
 }
 
 enum AntigravityCLIAuthenticationPrompt {
@@ -104,6 +104,14 @@ protocol AntigravityCLISessionLaunchLocking: Sendable {
 }
 
 // MARK: - AntigravityCLISession
+
+/// App hook for settings changes; the managed session itself stays internal to Core.
+package enum AntigravityManagedCLISession {
+    /// Called after the app publishes new proxy settings, so the managed `agy` is not reused on the old route.
+    package static func proxySettingsDidChange() {
+        Task { await AntigravityCLISession.shared.resetIfProxyChanged() }
+    }
+}
 
 /// Manages a bounded background ``agy`` process whose embedded localhost server
 /// provides the same ``GetUserStatus`` endpoint as the desktop Antigravity app's
@@ -208,6 +216,7 @@ actor AntigravityCLISession {
     private let dependencies: Dependencies
     private var process: (any AntigravityCLIProcessHandle)?
     private var binaryPath: String?
+    private var launchProxyURL: String?
     private var sessionIdleWindow: TimeInterval
     private var activeProbeCount = 0
     private var activeSessionProbeCount = 0
@@ -389,6 +398,13 @@ actor AntigravityCLISession {
         }
     }
 
+    func resetIfProxyChanged() async {
+        guard self.process != nil,
+              self.launchProxyURL != ProviderProxySettings.current.explicitPortURL(for: .antigravity)
+        else { return }
+        await self.reset()
+    }
+
     /// Request teardown. If a probe is in flight, cleanup is deferred until the
     /// matching ``finishProbe(success:resetAfterFetch:)`` call.
     func reset() async {
@@ -497,9 +513,12 @@ actor AntigravityCLISession {
 
     private func ensureStartedLocked(binary: String) async throws -> pid_t {
         while true {
+            let proxySettings = ProviderProxySettings.current
+            let proxyURL = proxySettings.explicitPortURL(for: .antigravity)
             if let proc = self.process,
                proc.isRunning,
                self.binaryPath == binary,
+               self.launchProxyURL == proxyURL,
                !self.resetRequestedWhenIdle,
                !self.hardResetRequestedWhenIdle,
                self.consecutiveProbeFailures < max(1, self.dependencies.failureRelaunchThreshold)
@@ -524,10 +543,15 @@ actor AntigravityCLISession {
                 let forceTerminate = self.hardResetRequestedWhenIdle || self.consecutiveProbeFailures > 0
                 self.resetRequestedWhenIdle = false
                 self.hardResetRequestedWhenIdle = false
+                // Teardown restores the default idle window; the replacement serves the same probe request.
+                let requestedIdleWindow = self.sessionIdleWindow
                 await self.stopCurrentSessionLocked(
                     reason: reason,
                     clearRecord: true,
                     graceful: !forceTerminate)
+                self.sessionIdleWindow = max(self.sessionIdleWindow, requestedIdleWindow)
+                // Teardown can suspend while the user changes proxy settings again.
+                continue
             }
 
             let binaryName = URL(fileURLWithPath: binary).lastPathComponent
@@ -540,7 +564,7 @@ actor AntigravityCLISession {
                 }
                 let launched: any AntigravityCLIProcessHandle
                 do {
-                    launched = try self.dependencies.launcher.launch(binary: binary)
+                    launched = try self.dependencies.launcher.launch(binary: binary, proxySettings: proxySettings)
                 } catch {
                     self.dependencies.endAppShutdownTrackedLaunch()
                     throw error
@@ -559,6 +583,7 @@ actor AntigravityCLISession {
 
                 self.process = launched
                 self.binaryPath = binary
+                self.launchProxyURL = proxyURL
                 self.recentOutput.removeAll(keepingCapacity: true)
                 self.authenticationPromptObserved = false
                 self.consecutiveProbeFailures = 0
@@ -689,6 +714,7 @@ actor AntigravityCLISession {
 
         self.process = nil
         self.binaryPath = nil
+        self.launchProxyURL = nil
         self.persistedProcessIdentity = nil
         self.sessionIdleWindow = self.dependencies.idleWindow
         self.recentOutput.removeAll(keepingCapacity: true)
@@ -852,11 +878,17 @@ struct AntigravityPTYProcessLauncher: AntigravityCLIProcessLaunching {
         return result
     }
 
-    func launch(binary: String) throws -> any AntigravityCLIProcessHandle {
-        try self.launch(binary: binary, arguments: [])
+    func launch(
+        binary: String,
+        proxySettings: ProviderProxySettings) throws -> any AntigravityCLIProcessHandle
+    {
+        try self.launch(binary: binary, arguments: [], proxySettings: proxySettings)
     }
 
-    func launch(binary: String, arguments: [String]) throws -> any AntigravityCLIProcessHandle {
+    func launch(
+        binary: String, arguments: [String], proxySettings: ProviderProxySettings) throws
+        -> any AntigravityCLIProcessHandle
+    {
         var primaryFD: Int32 = -1
         var secondaryFD: Int32 = -1
         var win = winsize(ws_row: 50, ws_col: 160, ws_xpixel: 0, ws_ypixel: 0)
@@ -921,7 +953,8 @@ struct AntigravityPTYProcessLauncher: AntigravityCLIProcessLaunching {
         posix_spawnattr_setflags(&attr, Int16(spawnFlags))
         posix_spawnattr_setpgroup(&attr, 0)
 
-        var env = AntigravityCLIHTTPSFetchStrategy.childEnvironment(TTYCommandRunner.enrichedEnvironment())
+        var env = AntigravityCLIHTTPSFetchStrategy.childEnvironment(
+            TTYCommandRunner.enrichedEnvironment(), proxySettings: proxySettings)
         env["PWD"] = NSHomeDirectory()
         env["TERM"] = "xterm-256color"
 

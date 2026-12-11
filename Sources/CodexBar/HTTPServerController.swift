@@ -1,3 +1,4 @@
+import CodexBarCore
 import Foundation
 import Observation
 
@@ -93,6 +94,7 @@ final class HTTPServerController {
         process.arguments = self.configuration.arguments
         var environment = ProcessInfo.processInfo.environment
         environment["CODEXBAR_DASHBOARD_TOKEN"] = self.configuration.token
+        environment[ProviderProxySettings.appHelperDomainKey] = Bundle.main.bundleIdentifier
         process.environment = environment
         process.standardInput = FileHandle.nullDevice
         process.standardOutput = FileHandle.nullDevice

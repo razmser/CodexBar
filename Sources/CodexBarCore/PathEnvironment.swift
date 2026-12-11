@@ -125,12 +125,19 @@ public enum BinaryLocator {
         aliasResolver: (String, String?, TimeInterval, FileManager, String) -> String? = ShellCommandLocator
             .resolveAlias,
         fileManager: FileManager = .default,
-        home: String = NSHomeDirectory()) -> String?
+        home: String = NSHomeDirectory(),
+        forLaunch: Bool = true) -> String?
     {
         // Background refreshes must not discover and launch another agy when
         // an explicit override disables the configured CLI source.
         if let override = env["ANTIGRAVITY_CLI_PATH"] {
             return fileManager.isExecutableFile(atPath: override) ? override : nil
+        }
+        // Shell wrappers may replace the configured proxy. An explicit override remains user-controlled.
+        // Install detection (`forLaunch: false`) still reports wrappers.
+        let useNativeCLI = forLaunch && ProviderProxySettings.current.isEnabled(for: .antigravity)
+        let candidateAllowed: (String, FileManager) -> Bool = { path, _ in
+            !useNativeCLI || self.isNativeExecutable(at: URL(fileURLWithPath: path))
         }
         let bundledPaths = [
             "/Applications/Gemini.app/Contents/Helpers/agy",
@@ -148,8 +155,11 @@ public enum BinaryLocator {
                 "/opt/homebrew/bin/agy",
                 "/usr/local/bin/agy",
             ],
+            launchCandidateFilter: candidateAllowed,
             fileManager: fileManager,
-            home: home) ?? bundledPaths.first(where: fileManager.isExecutableFile)
+            home: home) ?? bundledPaths.first { path in
+            fileManager.isExecutableFile(atPath: path) && candidateAllowed(path, fileManager)
+        }
     }
 
     public static func resolveCodexBinary(
@@ -438,6 +448,28 @@ public enum BinaryLocator {
             in: ["/usr/bin", "/bin", "/usr/sbin", "/sbin"],
             fileManager: fileManager,
             launchCandidateFilter: launchCandidateFilter)
+    }
+
+    /// Recognizes native Mach-O and ELF executables, including universal binaries.
+    static func isNativeExecutable(at url: URL) -> Bool {
+        // Opening a FIFO or device for reading can block discovery. Symlinks to regular files still qualify.
+        guard (try? url.resolvingSymlinksInPath().resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true,
+              let file = try? FileHandle(forReadingFrom: url)
+        else { return false }
+        defer { try? file.close() }
+        guard let bytes = try? file.read(upToCount: 4), bytes.count == 4 else { return false }
+        let magic = bytes.reduce(UInt32(0)) { ($0 << 8) | UInt32($1) }
+        return [
+            0xFEED_FACE,
+            0xCEFA_EDFE,
+            0xFEED_FACF,
+            0xCFFA_EDFE,
+            0xCAFE_BABE,
+            0xBEBA_FECA,
+            0xCAFE_BABF,
+            0xBFBA_FECA,
+            0x7F45_4C46,
+        ].contains(magic)
     }
 
     static func find(

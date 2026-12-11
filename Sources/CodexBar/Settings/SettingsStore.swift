@@ -428,6 +428,7 @@ final class SettingsStore {
             ?? ProviderSwitcherShortcuts.defaults
         self.mergedMenuLastSelectedWasOverviewStorage = defaultsState.mergedMenuLastSelectedWasOverview
         self.selectedMenuProviderRawStorage = defaultsState.selectedMenuProviderRaw
+        self.applyProxySettings()
         self.updateProviderState(config: config)
         self.configLoading = false
         CodexBarLog.setFileLoggingEnabled(self.debugFileLoggingEnabled)
@@ -451,7 +452,6 @@ final class SettingsStore {
             self.codexCookieSource = .off
         }
         self.keychainAccessPolicy.setDisabled(self.debugDisableKeychainAccess)
-        self.applyProxySettings()
         self.startConfigFileWatcher()
         self.observeSystemPowerStateChanges()
     }
@@ -583,8 +583,8 @@ extension SettingsStore {
             userDefaults.set(userDefaults.bool(forKey: "agentSessionsEnabled"), forKey: "agentSessionsRemoteEnabled")
         }
         return SettingsDefaultsState(
-            httpsProxyURL: userDefaults.string(forKey: "httpsProxyURL") ?? "",
-            httpsProxyProviders: userDefaults.stringArray(forKey: "httpsProxyProviders") ?? [],
+            httpsProxyURL: userDefaults.string(forKey: ProviderProxySettings.urlDefaultsKey) ?? "",
+            httpsProxyProviders: userDefaults.stringArray(forKey: ProviderProxySettings.providersDefaultsKey) ?? [],
             refreshFrequency: refreshFrequency,
             adaptiveActivityScanConsent: adaptiveActivityScanConsent,
             refreshAllProvidersOnMenuOpen: userDefaults.object(

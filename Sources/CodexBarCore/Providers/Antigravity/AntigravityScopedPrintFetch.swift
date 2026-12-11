@@ -229,7 +229,8 @@ enum AntigravityScopedAgyStaging {
         }
         do {
             try Task.checkCancellation()
-            let (data, response) = try await (dataLoader ?? { try await session.data(for: $0) })(request)
+            let client = ProviderHTTPClient(session: session, provider: .antigravity)
+            let (data, response) = try await (dataLoader ?? client.data(for:))(request)
             try Task.checkCancellation()
             if (response as? HTTPURLResponse)?.statusCode == 401 {
                 throw AntigravityRemoteFetchError.notLoggedIn

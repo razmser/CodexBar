@@ -362,6 +362,26 @@ struct AntigravityWarmAgyReuseTests {
     }
 
     @Test
+    func `selected proxy skips discovery of user owned agy processes`() async throws {
+        let settings = ProviderProxySettings(url: "http://proxy.invalid", providers: [.antigravity])
+        let strategy = AntigravityCLIHTTPSFetchStrategy()
+        let result = try await ProviderProxySettings.$overrideForTesting.withValue(settings) {
+            try await strategy.fetchUsingWarmSession(
+                binary: "/private/agy",
+                idleWindow: nil,
+                resetAfterFetch: true,
+                warmDependencies: makeAntigravityWarmDependencies(
+                    processInfos: { _ in Issue.record("External discovery ran"); return [] },
+                    listeningPorts: { _, _ in [] },
+                    fetchSnapshot: { _, _ in throw AntigravityStatusProbeError.notRunning }),
+                spawnFetch: { _, _, _ in
+                    strategy.makeResult(usage: Self.usableUsage(email: "owned@example.com"), sourceLabel: "cli")
+                })
+        }
+        #expect(result.usage.identity?.accountEmail == "owned@example.com")
+    }
+
+    @Test
     func `no warm agy falls back to spawn path`() async throws {
         let spawnCallCount = AntigravityWarmLockedCounter()
         let strategy = AntigravityCLIHTTPSFetchStrategy()

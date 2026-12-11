@@ -175,6 +175,9 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
     public static let codex = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .codex)
     public static let claude = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .claude)
     public static let openai = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .openai)
+    public static let antigravity = ProviderHTTPClient(
+        session: ProviderHTTPClient.sharedSession(),
+        provider: .antigravity)
     public static let gemini = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .gemini)
 
     public static func shared(for provider: UsageProvider) -> ProviderHTTPClient {
@@ -183,6 +186,7 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
         case .claude: self.claude
         case .openai: self.openai
         case .gemini: self.gemini
+        case .antigravity: self.antigravity
         default: self.shared
         }
     }
@@ -241,7 +245,9 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
         delegate: URLSessionDelegate? = nil) -> URLSession?
     {
         #if canImport(Network)
-        if let provider = self.provider, request.url?.scheme?.lowercased() == "https" {
+        if let provider = self.provider, let scheme = request.url?.scheme?.lowercased(),
+           ["https", "http"].contains(scheme)
+        {
             let proxies = settings.configurations(for: provider)
             if !proxies.isEmpty {
                 let configuration = configuration ?? self.session.configuration

@@ -27,7 +27,7 @@ struct ProviderProxySettingsTests {
     @Test
     func `authenticated proxies decode credentials and preserve CLI URL encoding`() {
         let url = "https://proxy%40user:p%3Aa%25ss@proxy.example:8443"
-        let settings = ProviderProxySettings(url: url, providers: [.codex, .openai, .claude, .gemini])
+        let settings = ProviderProxySettings(url: url, providers: Set(ProviderProxySettings.supportedProviders))
         #expect(settings.isValid)
         #expect(settings.credentials?.username == "proxy@user")
         #expect(settings.credentials?.password == "p:a%ss")
@@ -37,7 +37,7 @@ struct ProviderProxySettingsTests {
             #expect(settings.configurations(for: provider).count == 1)
             #expect(settings.configurations(for: provider).first?.allowFailover == false)
         }
-        #expect(settings.configurations(for: .antigravity).isEmpty)
+        #expect(settings.configurations(for: .cursor).isEmpty)
         #expect(ProviderProxySettings(url: "http://user@host").credentials?.password.isEmpty == true)
         #expect(ProviderProxySettings(url: "http://host").credentials == nil)
     }
@@ -50,11 +50,15 @@ struct ProviderProxySettingsTests {
             "https_proxy": "http://existing:1234",
             "NO_PROXY": "*",
             "no_proxy": "chatgpt.com,.claude.com",
+            "http_proxy": "http://other:3128",
+            "ALL_PROXY": "socks5://other:1080",
             "HOME": "/synthetic",
         ]
         let claude = settings.environment(base, for: .claude)
         #expect(claude["HTTPS_PROXY"] == "http://localhost:8080")
-        #expect(claude["https_proxy"] == "http://localhost:8080")
+        for key in ["https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
+            #expect(claude[key] == "http://localhost:8080")
+        }
         #expect(claude["NO_PROXY"] == "localhost,127.0.0.1,::1")
         #expect(claude["no_proxy"] == claude["NO_PROXY"])
         #expect(claude["HOME"] == "/synthetic")
@@ -183,7 +187,33 @@ struct ProviderProxySettingsTests {
         #expect(claude.proxiedSession(for: request, settings: settings) == nil)
         #expect(generic.proxiedSession(for: request, settings: settings) == nil)
         let httpRequest = try URLRequest(url: #require(URL(string: "http://example.com/usage")))
-        #expect(codex.proxiedSession(for: httpRequest, settings: settings) == nil)
+        let http = try #require(codex.proxiedSession(for: httpRequest, settings: settings))
+        defer { http.invalidateAndCancel() }
+        #expect(http.configuration.proxyConfigurations.first?.allowFailover == false)
         #expect(codex.proxiedSession(for: request, settings: ProviderProxySettings()) == nil)
+    }
+
+    @Test
+    func `serve helper reads the app preference values and ignores missing or wrong types`() {
+        let url = "http://127.0.0.1:3128"
+        let valid = ProviderProxySettings(appPreferences: [
+            ProviderProxySettings.urlDefaultsKey: url,
+            ProviderProxySettings.providersDefaultsKey: ["antigravity", "claude", "not-a-provider"],
+        ])
+        #expect(valid == ProviderProxySettings(url: url, providers: [.antigravity, .claude]))
+        #expect(valid.isEnabled(for: .antigravity))
+        #expect(!valid.isEnabled(for: .codex))
+
+        let invalidInputs: [[String: Any]] = [
+            [:],
+            [ProviderProxySettings.urlDefaultsKey: url],
+            [ProviderProxySettings.providersDefaultsKey: ["claude"]],
+            [ProviderProxySettings.urlDefaultsKey: 3128, ProviderProxySettings.providersDefaultsKey: ["claude"]],
+            [ProviderProxySettings.urlDefaultsKey: url, ProviderProxySettings.providersDefaultsKey: "claude"],
+        ]
+        for preferences in invalidInputs {
+            let settings = ProviderProxySettings(appPreferences: preferences)
+            #expect(!ProviderProxySettings.supportedProviders.contains(where: settings.isEnabled(for:)))
+        }
     }
 }

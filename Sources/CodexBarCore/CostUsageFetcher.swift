@@ -470,7 +470,7 @@ public struct CostUsageFetcher: Sendable {
         scannerOptions overrideScannerOptions: CostUsageScanner.Options? = nil,
         piScannerOptions overridePiScannerOptions: PiSessionCostScanner
             .Options? = nil,
-        modelsDevClient: ModelsDevClient = ModelsDevClient(),
+        modelsDevClient: ModelsDevClient? = nil,
         retryUnknownPricing: Bool = true) async throws -> CostUsageTokenSnapshot
     {
         try await self.loadTokenResult(
@@ -515,7 +515,7 @@ public struct CostUsageFetcher: Sendable {
         scannerOptions overrideScannerOptions: CostUsageScanner.Options? = nil,
         piScannerOptions overridePiScannerOptions: PiSessionCostScanner
             .Options? = nil,
-        modelsDevClient: ModelsDevClient = ModelsDevClient(),
+        modelsDevClient: ModelsDevClient? = nil,
         retryUnknownPricing: Bool = true,
         reportContext: CostUsageReportContext? = nil) async throws -> CostUsageTokenResult
     {
@@ -523,6 +523,8 @@ public struct CostUsageFetcher: Sendable {
             throw CostUsageError.unsupportedProvider(provider)
         }
 
+        let modelsDevClient = modelsDevClient ??
+            ModelsDevClient(transport: URLSessionModelsDevTransport(provider: provider))
         let clampedHistoryDays = max(1, historyDays)
 
         var remoteSnapshot: CostUsageTokenSnapshot?

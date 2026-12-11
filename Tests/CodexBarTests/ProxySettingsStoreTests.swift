@@ -22,6 +22,12 @@ struct ProxySettingsStoreTests {
         #expect(reloaded.usesHTTPSProxy(.gemini))
         #expect(!reloaded.usesHTTPSProxy(.codex))
         #expect(!reloaded.usesHTTPSProxy(.openai))
+        #expect(!reloaded.usesHTTPSProxy(.antigravity))
+        reloaded.setUsesHTTPSProxy(true, for: .antigravity)
+        reloaded.setUsesHTTPSProxy(false, for: .gemini)
+        let antigravitySettings = testSettingsStore(suiteName: #function, userDefaults: defaults)
+        #expect(antigravitySettings.usesHTTPSProxy(.antigravity))
+        #expect(!antigravitySettings.usesHTTPSProxy(.gemini))
 
         let claude = ProviderRegistry.makeEnvironment(
             base: [:], provider: .claude, settings: reloaded, tokenOverride: nil)

@@ -239,11 +239,14 @@ public enum AntigravityProviderDescriptor {
         let ide = AntigravityStatusFetchStrategy(source: .ide)
         let oauth = AntigravityOAuthFetchStrategy()
         let offline = AntigravityOfflineFetchStrategy()
+        // A running app or IDE can refresh Google quota with its own network settings.
+        let local: [any ProviderFetchStrategy] = ProviderProxySettings.current.isEnabled(for: .antigravity)
+            ? [cli] : [app, cli, ide]
         switch context.sourceMode {
         case .statusline:
             return [AntigravityStatusLineFetchStrategy()]
         case .cli:
-            return [app, cli, ide, offline]
+            return local + [offline]
         case .oauth:
             return [oauth]
         case .auto:
@@ -251,9 +254,9 @@ public enum AntigravityProviderDescriptor {
                 context.env[AntigravityOAuthCredentialsStore.environmentCredentialsKey] != nil ||
                 self.hasSharedOAuthCredentials(context: context)
             {
-                return [app, cli, ide, oauth, offline]
+                return local + [oauth, offline]
             }
-            return [app, cli, ide, offline]
+            return local + [offline]
         case .web, .api:
             return []
         }
@@ -808,8 +811,11 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
         }
     }
 
-    static func childEnvironment(_ environment: [String: String]) -> [String: String] {
-        var environment = environment
+    static func childEnvironment(
+        _ environment: [String: String],
+        proxySettings: ProviderProxySettings = .current) -> [String: String]
+    {
+        var environment = proxySettings.environment(environment, for: .antigravity)
         environment.removeValue(forKey: AntigravityOAuthCredentialsStore.environmentCredentialsKey)
         environment["AGY_CLI_DISABLE_AUTO_UPDATE"] = "true" // agy ignores "1".
         environment["PATH"] = PathBuilder.effectivePATH(
@@ -831,11 +837,12 @@ struct AntigravityCLIHTTPSFetchStrategy: ProviderFetchStrategy {
     {
         // External sessions keep their owner's lifecycle. Managed sessions go through spawnFetch
         // so beginProbe/finishProbe protect in-flight work and maintain the idle timer.
-        if let warmSnapshot = try await Self.tryWarmAgyFetch(
-            timeout: Self.warmReuseTimeout,
-            expectedBinaryPath: binary,
-            expectedAccountEmail: expectedAccountEmail,
-            dependencies: warmDependencies)
+        if !ProviderProxySettings.current.isEnabled(for: .antigravity),
+           let warmSnapshot = try await Self.tryWarmAgyFetch(
+               timeout: Self.warmReuseTimeout,
+               expectedBinaryPath: binary,
+               expectedAccountEmail: expectedAccountEmail,
+               dependencies: warmDependencies)
         {
             // `tryWarmAgyFetch` only returns a snapshot whose `toUsageSnapshot()`
             // already succeeded, so this conversion must not silently fail.

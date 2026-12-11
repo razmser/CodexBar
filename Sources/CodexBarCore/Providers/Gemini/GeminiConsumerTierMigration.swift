@@ -26,8 +26,12 @@ public enum GeminiConsumerTierMigration {
     provider, sign in to Antigravity or run `agy`, then refresh.
     """
 
-    static func isAntigravityAvailable() -> Bool {
-        if BinaryLocator.resolveAntigravityBinary() != nil {
+    static func isAntigravityAvailable(
+        env: [String: String] = ProcessInfo.processInfo.environment,
+        loginPATH: [String]? = LoginShellPathCache.shared.current) -> Bool
+    {
+        // Install detection, not a launch: a shell-wrapper agy still counts while the proxy is on.
+        if BinaryLocator.resolveAntigravityBinary(env: env, loginPATH: loginPATH, forLaunch: false) != nil {
             return true
         }
 

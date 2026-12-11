@@ -132,7 +132,7 @@ private final class FakeAntigravityProcessLauncher: AntigravityCLIProcessLaunchi
         self.nextPID = nextPID
     }
 
-    func launch(binary: String) throws -> any AntigravityCLIProcessHandle {
+    func launch(binary: String, proxySettings _: ProviderProxySettings) throws -> any AntigravityCLIProcessHandle {
         self.lock.lock()
         defer { self.lock.unlock() }
         if let launchError {
@@ -453,6 +453,44 @@ struct AntigravityCLISessionTests {
     }
 
     @Test
+    func `managed agy is replaced when the selected route or proxy credentials change`() async throws {
+        let fixture = self.makeFixture()
+        let routes: [(ProviderProxySettings, pid_t)] = [
+            (.init(), 10),
+            (.init(url: "http://one.invalid", providers: [.antigravity]), 11),
+            (.init(url: "http://one.invalid", providers: [.antigravity, .gemini]), 11),
+            (.init(url: "http://user:pass@one.invalid", providers: [.antigravity]), 12),
+            (.init(url: "http://two.invalid", providers: [.antigravity]), 13),
+            (.init(url: "http://two.invalid", providers: [.gemini]), 14),
+        ]
+        for (settings, expectedPID) in routes {
+            fixture.identity.setIdentity(pid: expectedPID, executablePath: "/bin/agy", startEpoch: Double(expectedPID))
+            try await ProviderProxySettings.$overrideForTesting.withValue(settings) {
+                let pid = try await fixture.session.beginProbe(binary: "/bin/agy")
+                #expect(pid == expectedPID)
+                await fixture.session.finishProbe(success: true, resetAfterFetch: false)
+            }
+        }
+        await fixture.session.reset()
+    }
+
+    @Test
+    func `changing the proxy retires an idle managed session before the next refresh`() async throws {
+        let fixture = self.makeFixture()
+        fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
+        _ = try await fixture.session.beginProbe(binary: "/bin/agy")
+        await fixture.session.finishProbe(success: true, resetAfterFetch: false)
+        await fixture.session.resetIfProxyChanged()
+        #expect(await fixture.session.pid == 10)
+        let settings = ProviderProxySettings(url: "http://proxy.invalid", providers: [.antigravity])
+        await ProviderProxySettings.$overrideForTesting.withValue(settings) {
+            await fixture.session.resetIfProxyChanged()
+        }
+        #expect(await fixture.session.pid == nil)
+        #expect(fixture.registry.unregisteredSnapshot() == [10])
+    }
+
+    @Test
     func `relaunches when binary changes`() async throws {
         let fixture = self.makeFixture()
         fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
@@ -613,7 +651,7 @@ struct AntigravityCLISessionTests {
     @Test
     func `pty launcher creates dedicated process group before returning`() throws {
         let launcher = AntigravityPTYProcessLauncher()
-        let handle = try launcher.launch(binary: "/bin/cat")
+        let handle = try launcher.launch(binary: "/bin/cat", proxySettings: .init())
         defer {
             handle.killRoot()
             handle.terminateTree(signal: SIGKILL, knownDescendants: [])
@@ -692,7 +730,8 @@ struct AntigravityCLISessionTests {
 
         let handle = try AntigravityPTYProcessLauncher().launch(
             binary: "/bin/sh",
-            arguments: ["-c", script])
+            arguments: ["-c", script],
+            proxySettings: .init())
         defer {
             handle.killRoot()
             handle.terminateTree(signal: SIGKILL, knownDescendants: [])
@@ -881,6 +920,25 @@ struct AntigravityCLISessionTests {
         await fixture.session.finishProbe(success: true, resetAfterFetch: false)
 
         #expect(await fixture.session.idleWindowForTesting == 360)
+    }
+
+    @Test
+    func `requested idle window survives a proxy change replacement`() async throws {
+        let fixture = self.makeFixture(idleWindow: 180)
+        fixture.identity.setIdentity(pid: 10, executablePath: "/bin/agy", startEpoch: 100)
+        _ = try await fixture.session.beginProbe(binary: "/bin/agy", idleWindow: 360)
+        await fixture.session.finishProbe(success: true, resetAfterFetch: false)
+
+        fixture.identity.setIdentity(pid: 11, executablePath: "/bin/agy", startEpoch: 101)
+        let settings = ProviderProxySettings(url: "http://proxy.invalid", providers: [.antigravity])
+        let pid = try await ProviderProxySettings.$overrideForTesting.withValue(settings) {
+            try await fixture.session.beginProbe(binary: "/bin/agy", idleWindow: 360)
+        }
+        await fixture.session.finishProbe(success: true, resetAfterFetch: false)
+
+        #expect(pid == 11)
+        #expect(await fixture.session.idleWindowForTesting == 360)
+        await fixture.session.reset()
     }
 
     @Test

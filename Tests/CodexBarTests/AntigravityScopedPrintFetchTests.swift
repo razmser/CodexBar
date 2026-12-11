@@ -67,6 +67,34 @@ struct AntigravityScopedPrintFetchTests {
         #expect(child[AntigravityOAuthCredentialsStore.environmentCredentialsKey] == nil)
     }
 
+    @Test
+    func `ambient and scoped agy children inherit only the selected Antigravity proxy`() {
+        let url = "http://user:p%40ss@proxy.invalid:3128"
+        let settings = ProviderProxySettings(url: url, providers: [.antigravity])
+        let home = URL(fileURLWithPath: "/scoped/home")
+        let base = [
+            "HTTPS_PROXY": "http://other.invalid",
+            "no_proxy": "*",
+            AntigravityOAuthCredentialsStore.environmentCredentialsKey: "synthetic",
+        ]
+        ProviderProxySettings.$overrideForTesting.withValue(settings) {
+            for child in [
+                AntigravityCLIHTTPSFetchStrategy.childEnvironment(base),
+                AntigravityScopedAgyStaging.childEnvironment(from: base, home: home),
+            ] {
+                for key in ["HTTPS_PROXY", "https_proxy", "HTTP_PROXY", "http_proxy", "ALL_PROXY", "all_proxy"] {
+                    #expect(child[key] == url)
+                }
+                #expect(child["NO_PROXY"] == ProviderProxySettings.cliNoProxy)
+                #expect(child["no_proxy"] == ProviderProxySettings.cliNoProxy)
+                #expect(child[AntigravityOAuthCredentialsStore.environmentCredentialsKey] == nil)
+            }
+        }
+        ProviderProxySettings.$overrideForTesting.withValue(.init(url: url, providers: [.gemini])) {
+            #expect(AntigravityCLIHTTPSFetchStrategy.childEnvironment(base)["HTTPS_PROXY"] == base["HTTPS_PROXY"])
+        }
+    }
+
     // MARK: - Staging and identity verification
 
     @Test

@@ -45,27 +45,16 @@ enum GeminiLoginRunner {
                 return Result(outcome: .missingBinary)
             }
 
-            // Clear existing credentials before auth (enables clean account switch)
-            Self.clearCredentials()
-
-            // Start watching for credentials file to be created
-            if let callback = onCredentialsCreated {
-                Self.watchForCredentials(callback: callback)
-            }
-
-            // Create a temporary shell script that runs gemini (auto-prompts for auth when no creds)
-            let scriptContent = """
-            #!/bin/bash
-            cd ~
-            "\(binary)"
-            """
-
             let tempDir = FileManager.default.temporaryDirectory
             let scriptURL = tempDir.appendingPathComponent("gemini_login_\(UUID().uuidString).command")
-
             do {
-                try scriptContent.write(to: scriptURL, atomically: true, encoding: .utf8)
-                try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: scriptURL.path)
+                try Self.writeLoginScript(binary: binary, to: scriptURL, proxy: .current)
+
+                // Clear existing credentials before auth (enables clean account switch).
+                Self.clearCredentials()
+                if let callback = onCredentialsCreated {
+                    Self.watchForCredentials(callback: callback)
+                }
 
                 let config = NSWorkspace.OpenConfiguration()
                 config.activates = true
@@ -79,9 +68,21 @@ enum GeminiLoginRunner {
 
                 return Result(outcome: .success)
             } catch {
+                try? FileManager.default.removeItem(at: scriptURL)
                 return Result(outcome: .launchFailed(error.localizedDescription))
             }
         }.value
+    }
+
+    static func writeLoginScript(binary: String, to url: URL, proxy: ProviderProxySettings) throws {
+        // Terminal starts its own shell. Apply the overrides inside the script, after its login environment.
+        func quote(_ value: String) -> String { "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'" }
+        let environment = proxy.environment([:], for: .gemini)
+        let exports = environment.sorted { $0.key < $1.key }.map { "export \($0.key)=\(quote($0.value))" }
+        let lines = ["#!/bin/bash", "/bin/rm -f -- \"$0\"", "cd ~"] + exports + ["exec \(quote(binary))"]
+        try CredentialFileWriter.writePrivate(Data(lines.joined(separator: "\n").utf8), to: url) { staged in
+            try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: staged.path)
+        }
     }
 
     /// Watch for credentials file to be created, then call callback once

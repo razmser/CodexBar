@@ -47,6 +47,24 @@ Other providers keep their configured refresh cadence.
 If capture fails, check the callback's error output, fix the reported input or storage problem, then retry it.
 Re-enable the status line or restart `agy` if repeated failures disabled the callback for the session.
 
+## Proxy settings
+
+In **Settings → Advanced → HTTPS proxy**, apply the proxy URL and turn on **Antigravity**.
+For an HTTP proxy with a login, use `http://username:password@192.0.2.10:3128` and percent-encode
+special characters in the login or password. The Gemini switch is independent.
+
+CodexBar routes its Google API, token exchange, account verification, service status, and pricing requests
+through the selected proxy. It passes the same proxy to the `agy` processes it starts.
+Automatic CLI discovery selects a native `agy` executable while proxying, so a shell wrapper on PATH
+cannot replace the proxy settings. An explicit `ANTIGRAVITY_CLI_PATH` still takes precedence.
+If you set it to a custom launcher, that launcher must honor the supplied proxy environment.
+
+While the switch is on, CodexBar skips quota requests through external Antigravity app, IDE, and CLI sessions.
+It replaces its own managed CLI session when its proxy changes. The `agy` processes it starts receive the proxy URL
+in `HTTP_PROXY`, `HTTPS_PROXY`, and `ALL_PROXY`, and `localhost,127.0.0.1,::1` in `NO_PROXY`; `agy` applies them with
+its own rules. The statusLine source continues to read the local snapshot.
+Your terminal sessions and the browser used for Google sign-in keep their own networking settings.
+
 ## Local and OAuth sources
 
 The CLI launch lock lives in the user application-support directory under `CodexBar/antigravity/agy-session.lock` (`~/Library/Application Support` on macOS). Config-file overrides do not split this lock. Existing credential and session-record paths, and legacy lock files, are unchanged.
