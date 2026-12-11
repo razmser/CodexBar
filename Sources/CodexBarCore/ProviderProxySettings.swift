@@ -63,6 +63,10 @@ public struct ProviderProxySettings: Sendable, Equatable {
         var environment = base
         environment["HTTPS_PROXY"] = self.url
         environment["https_proxy"] = self.url
+        // CLI clients differ on which spelling wins. Keep loopback local without exempting provider hosts.
+        let loopback = "localhost,127.0.0.1,::1"
+        environment["NO_PROXY"] = loopback
+        environment["no_proxy"] = loopback
         return environment
     }
 

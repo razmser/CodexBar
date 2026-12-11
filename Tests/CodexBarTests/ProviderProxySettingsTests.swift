@@ -48,13 +48,15 @@ struct ProviderProxySettingsTests {
         let base = [
             "HTTPS_PROXY": "http://existing:1234",
             "https_proxy": "http://existing:1234",
-            "NO_PROXY": "localhost",
+            "NO_PROXY": "*",
+            "no_proxy": "chatgpt.com,.claude.com",
             "HOME": "/synthetic",
         ]
         let claude = settings.environment(base, for: .claude)
         #expect(claude["HTTPS_PROXY"] == "http://localhost:8080")
         #expect(claude["https_proxy"] == "http://localhost:8080")
-        #expect(claude["NO_PROXY"] == "localhost")
+        #expect(claude["NO_PROXY"] == "localhost,127.0.0.1,::1")
+        #expect(claude["no_proxy"] == claude["NO_PROXY"])
         #expect(claude["HOME"] == "/synthetic")
         #expect(settings.environment(base, for: .codex) == base)
         #expect(settings.environment(base, for: .openai) == base)

@@ -322,7 +322,8 @@ characters in the username and password. The URL is stored in local app preferen
 and masked in Settings. SOCKS URLs are not supported. Native HTTPS requests, OAuth token refreshes,
 provider status requests, and Codex's embedded dashboard use the selected proxy.
 CodexBar also passes `HTTPS_PROXY` and `https_proxy` to selected providers' CLI
-subprocesses, including login; those tools retain their own `NO_PROXY` handling.
+subprocesses, including login. For these subprocesses it sets both `NO_PROXY` and
+`no_proxy` to `localhost,127.0.0.1,::1` so inherited exceptions cannot bypass the proxy for provider hosts.
 
 Changes apply to new requests. Invalid URLs cannot be applied. Clearing the URL
 restores existing network behavior while keeping provider selections. Unselected
