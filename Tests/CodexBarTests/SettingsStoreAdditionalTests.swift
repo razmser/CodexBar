@@ -25,13 +25,13 @@ struct SettingsStoreAdditionalTests {
     @Test
     func `Qoder settings preserve captured origin and migrate plain headers to global`() {
         let settings = Self.makeSettingsStore(suite: "SettingsStoreAdditionalTests-qoder-origin")
-        settings.qoderCookieSource = .manual
+        settings.setCookieSource(.manual, provider: .qoder)
         let capture = "curl https://qoder.com.cn -H 'Cookie: session=china-fixture'"
-        settings.qoderCookieHeader = capture
+        settings[providerConfig: .qoder, field: .cookieHeader] = capture
         let china: QoderProviderSettings = settings.resolvedCookieSettings(provider: .qoder, tokenOverride: nil)
         #expect(settings.providerConfig(for: .qoder)?.cookieHeader == capture)
         #expect(china.manualCookieOrigin == "https://qoder.com.cn")
-        settings.qoderCookieHeader = "session=legacy-fixture"
+        settings[providerConfig: .qoder, field: .cookieHeader] = "session=legacy-fixture"
         let legacy: QoderProviderSettings = settings.resolvedCookieSettings(provider: .qoder, tokenOverride: nil)
         #expect(legacy.manualCookieOrigin == "https://qoder.com")
     }
@@ -57,10 +57,9 @@ struct SettingsStoreAdditionalTests {
         binding.wrappedValue = "  project  "
         #expect(binding.wrappedValue == "project")
 
-        let cookieSource = settings.providerCookieSourceBinding(provider: .groq, fallback: .auto)
-        #expect(cookieSource.wrappedValue == .auto)
-        cookieSource.wrappedValue = .manual
-        #expect(cookieSource.wrappedValue == .manual)
+        #expect(settings.resolvedCookieSource(provider: .groq, fallback: .auto) == .auto)
+        settings.setCookieSource(.manual, provider: .groq)
+        #expect(settings.resolvedCookieSource(provider: .groq, fallback: .auto) == .manual)
 
         settings[providerConfig: .groq, field: .apiKey] = "   "
         #expect(settings.providerConfig(for: .groq)?.apiKey == nil)
@@ -133,11 +132,9 @@ struct SettingsStoreAdditionalTests {
 
         settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .codex)
         #expect(settings.menuBarMetricPreference(for: .codex) == .primaryAndSecondary)
-        #expect(settings.menuBarMetricSupportsPrimaryAndSecondary(for: .codex))
 
         settings.setMenuBarMetricPreference(.primaryAndSecondary, for: .claude)
         #expect(settings.menuBarMetricPreference(for: .claude) == .primaryAndSecondary)
-        #expect(settings.menuBarMetricSupportsPrimaryAndSecondary(for: .claude))
 
         settings.setMenuBarMetricPreference(.monthlyPlan, for: .codex)
         #expect(settings.menuBarMetricPreference(for: .codex) == .automatic)
@@ -246,6 +243,8 @@ struct SettingsStoreAdditionalTests {
             .abliteration: [.automatic, .primary],
             .trustedrouter: [.automatic, .primary],
             .morse: [.automatic, .primary],
+            .googleaiultra: [.automatic, .primary],
+            .lumo: [.automatic],
             .coderabbit: [.automatic],
             .replicate: [.automatic],
             .lithosai: [.automatic],
@@ -262,6 +261,8 @@ struct SettingsStoreAdditionalTests {
             .flora: [.automatic],
             .parallel: [.automatic],
             .tripo: [.automatic],
+            .meshy: [.automatic],
+            .higgsfield: [.automatic],
             .aixy: [.automatic],
             .typesafe: [.automatic],
             .hyper: [.automatic],
@@ -292,6 +293,8 @@ struct SettingsStoreAdditionalTests {
         settings.minimaxAPIToken = "sk-api-test-token"
         settings.minimaxCookieHeader = "cookie=value"
 
+        #expect(settings.minimaxAuthMode(environment: ["MINIMAX_CODING_API_KEY": "sk-cp-ambient"]) == .cookie)
+        settings.minimaxAPIToken = "sk-cp-fixture"
         #expect(settings.minimaxAuthMode(environment: [:]) == .apiToken)
 
         settings.minimaxAPIToken = ""

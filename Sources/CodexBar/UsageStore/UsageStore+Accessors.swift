@@ -15,10 +15,6 @@ extension UsageStore {
         self.enabledProvidersForDisplay().compactMap(\.firstPartyProvider)
     }
 
-    func enabledFirstPartyProvidersForBackgroundWork() -> [UsageProvider] {
-        self.enabledProvidersForBackgroundWork().compactMap(\.firstPartyProvider)
-    }
-
     struct DeepSeekProfileTransition {
         var snapshot: UsageSnapshot
         let accountID: UUID?
@@ -108,18 +104,6 @@ extension UsageStore {
 
     func clearDeepSeekProfileTransition() {
         self.deepseekProfileTransition = nil
-    }
-
-    var deepseekProfileTransitionSnapshot: UsageSnapshot? {
-        self.deepseekProfileTransition?.snapshot
-    }
-
-    var userFacingLastCreditsError: String? {
-        CodexUIErrorMapper.userFacingMessage(self.lastCreditsError)
-    }
-
-    var userFacingLastOpenAIDashboardError: String? {
-        CodexUIErrorMapper.userFacingMessage(self.lastOpenAIDashboardError)
     }
 
     func error(for provider: UsageProvider) -> String? {

@@ -41,6 +41,5 @@ extension SettingsStore {
         let settings = self.proxySettings
         ProviderProxySettings.current = settings
         OpenAIDashboardWebsiteDataStore.updateProxy(settings: settings)
-        AntigravityManagedCLISession.proxySettingsDidChange()
     }
 }

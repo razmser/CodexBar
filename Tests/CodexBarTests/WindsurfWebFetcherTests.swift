@@ -67,18 +67,13 @@ struct WindsurfWebFetcherTests {
     }
 
     private func withWindsurfSessionOverrides<T>(
-        importSessions: ((BrowserDetection, ((String) -> Void)?) -> [WindsurfDevinSessionImporter.SessionInfo])? = nil,
-        preferredSessions: ((BrowserDetection, ((String) -> Void)?) -> [WindsurfDevinSessionImporter.SessionInfo])? =
-            nil,
-        fallbackSessions: ((BrowserDetection, ((String) -> Void)?) -> [WindsurfDevinSessionImporter.SessionInfo])? =
-            nil,
+        preferredSessions: @escaping WindsurfDevinSessionImporter.ImportOverride,
+        fallbackSessions: @escaping WindsurfDevinSessionImporter.ImportOverride = { _, _ in [] },
         operation: () async throws -> T) async rethrows -> T
     {
-        try await WindsurfDevinSessionImporter.withImportSessionsOverrideForTesting(importSessions) {
-            try await WindsurfDevinSessionImporter.withImportPreferredSessionsOverrideForTesting(preferredSessions) {
-                try await WindsurfDevinSessionImporter.withImportFallbackSessionsOverrideForTesting(fallbackSessions) {
-                    try await operation()
-                }
+        try await WindsurfDevinSessionImporter.$preferredOverride.withValue(preferredSessions) {
+            try await WindsurfDevinSessionImporter.$fallbackOverride.withValue(fallbackSessions) {
+                try await operation()
             }
         }
     }
@@ -105,9 +100,9 @@ struct WindsurfWebFetcherTests {
             #expect(request.value(forHTTPHeaderField: "x-devin-account-id") == "account-123")
             #expect(request.value(forHTTPHeaderField: "x-devin-primary-org-id") == "org-456")
 
-            let body = try WindsurfPlanStatusProtoCodec.decodeRequest(Self.requestBodyData(from: request))
-            #expect(body.authToken == "devin-session-token$abc")
-            #expect(body.includeTopUpStatus == true)
+            #expect(try Self.requestBodyData(from: request) == Self.message([
+                Self.stringField(1, "devin-session-token$abc"), Self.varintField(2, 1),
+            ]))
 
             return Self.makeResponse(
                 url: url,
@@ -152,7 +147,7 @@ struct WindsurfWebFetcherTests {
             WindsurfWebFetcherStubURLProtocol.handler = nil
         }
 
-        let preferredSessions: (BrowserDetection, ((String) -> Void)?)
+        let preferredSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -220,7 +215,7 @@ struct WindsurfWebFetcherTests {
             WindsurfWebFetcherStubURLProtocol.handler = nil
         }
 
-        let preferredSessions: (BrowserDetection, ((String) -> Void)?)
+        let preferredSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -232,7 +227,7 @@ struct WindsurfWebFetcherTests {
                         sourceLabel: "Chrome Default"),
                 ]
             }
-        let fallbackSessions: (BrowserDetection, ((String) -> Void)?)
+        let fallbackSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -328,8 +323,9 @@ struct WindsurfWebFetcherTests {
             #expect(request.value(forHTTPHeaderField: "x-devin-account-id") == "legacy-account")
             #expect(request.value(forHTTPHeaderField: "x-devin-primary-org-id") == "legacy-org")
 
-            let body = try WindsurfPlanStatusProtoCodec.decodeRequest(Self.requestBodyData(from: request))
-            #expect(body.authToken == "legacy-session")
+            #expect(try Self.requestBodyData(from: request) == Self.message([
+                Self.stringField(1, "legacy-session"), Self.varintField(2, 1),
+            ]))
 
             return Self.makeResponse(
                 url: url,
@@ -369,7 +365,7 @@ struct WindsurfWebFetcherTests {
             WindsurfWebFetcherStubURLProtocol.handler = nil
         }
 
-        let importedSessions: (BrowserDetection, ((String) -> Void)?)
+        let importedSessions: @Sendable (BrowserDetection, ((String) -> Void)?)
             -> [WindsurfDevinSessionImporter.SessionInfo] = { _, _ in
                 [
                     WindsurfDevinSessionImporter.SessionInfo(
@@ -383,7 +379,10 @@ struct WindsurfWebFetcherTests {
             }
         WindsurfWebFetcherStubURLProtocol.requests = []
 
-        _ = await self.withWindsurfSessionOverrides(importSessions: importedSessions) {
+        _ = await self.withWindsurfSessionOverrides(
+            preferredSessions: importedSessions,
+            fallbackSessions: importedSessions)
+        {
             await #expect {
                 _ = try await WindsurfWebFetcher.fetchUsage(
                     browserDetection: BrowserDetection(cacheTTL: 0),

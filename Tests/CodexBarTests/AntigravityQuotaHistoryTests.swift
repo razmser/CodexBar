@@ -69,7 +69,7 @@ struct AntigravityQuotaHistoryTests {
         async throws
     {
         let status = AntigravityStatusSnapshot(
-            quotaSummary: AntigravityQuotaSummary(description: nil, groups: [
+            groups: [
                 AntigravityQuotaSummaryGroup(displayName: "Gemini", description: nil, buckets: [
                     AntigravityQuotaSummaryBucket(
                         bucketId: "gemini-custom",
@@ -90,9 +90,7 @@ struct AntigravityQuotaHistoryTests {
                         disabled: false,
                         window: nil),
                 ]),
-            ]),
-            accountEmail: nil,
-            accountPlan: nil)
+            ])
         let snapshot = try status.toUsageSnapshot()
         #expect(snapshot.primary?.windowMinutes == nil)
         let store = UsageStorePlanUtilizationTests.makeStore()
@@ -313,7 +311,7 @@ struct AntigravityQuotaHistoryTests {
 
     @MainActor
     @Test
-    func `structured summaries record separate Claude GPT session and weekly series`() async {
+    func `structured summaries record separate Claude GPT session and weekly series`() async throws {
         let store = UsageStorePlanUtilizationTests.makeStore()
         let gemini5h = RateWindow(
             usedPercent: 12,
@@ -366,6 +364,13 @@ struct AntigravityQuotaHistoryTests {
         // The shared utilization chart selects weekly lanes when available; burndown uses every supported cadence.
         #expect(chart.visibleSeries == ["weekly:10080", "antigravityClaudeGPTWeekly:10080"])
         #expect(chart.visibleSeriesTitles == [L("Weekly"), L("Claude/GPT")])
+
+        let json = antigravityQuotaSummaryJSON().replacingOccurrences(of: ", GPT-OSS", with: "")
+        let claudeOnly = try AntigravityStatusProbe.parseQuotaSummaryResponse(Data(json.utf8)).toUsageSnapshot()
+        let renamed = PlanUtilizationHistoryChartMenuView._modelSnapshotForTesting(
+            histories: histories, provider: .antigravity, snapshot: claudeOnly, referenceDate: self.now)
+        #expect(renamed.visibleSeries == chart.visibleSeries)
+        #expect(renamed.visibleSeriesTitles == [L("Weekly"), "Claude"])
     }
 
     @MainActor

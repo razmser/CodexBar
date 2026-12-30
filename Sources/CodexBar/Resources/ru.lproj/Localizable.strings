@@ -78,7 +78,6 @@
 "About" = "О";
 "Account" = "Аккаунт";
 "Accounts" = "Аккаунты";
-"Accounts subtitle" = "Описание аккаунтов";
 "Active" = "Активно";
 "Add" = "Добавить";
 "Add Workspace" = "Добавить рабочую область";
@@ -153,8 +152,8 @@
 "Individual credits" = "Индивидуальные кредиты";
 "Workspace" = "Рабочая область";
 "Credits history" = "История кредитов";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Срок действия сеанса приложения Cursor истёк — откройте Cursor, чтобы войти снова, или войдите на cursor.com в браузере.";
-"Cursor login failed" = "Не удалось войти в Cursor";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Срок действия сеанса приложения Grok Build истёк — откройте Grok Build, чтобы войти снова, или войдите на cursor.com в браузере.";
+"Grok Build login failed" = "Не удалось войти в Grok Build";
 "Custom" = "Пользовательский";
 "Custom Path" = "Пользовательский путь";
 "Daily Routines" = "Ежедневные задачи";
@@ -163,7 +162,6 @@
 "Disable Keychain access" = "Отключить доступ к Keychain";
 "Disabled" = "Отключено";
 "Dismiss" = "Закрыть";
-"Disconnected" = "Отключено";
 "Display" = "Отображение";
 "Display mode" = "Режим отображения";
 "Done" = "Готово";
@@ -174,11 +172,15 @@
 "False" = "Нет";
 "Fetching" = "Получение данных";
 "Field" = "Поле";
-"Field subtitle" = "Описание поля";
 "Finish the current managed account change before switching the system account." = "Завершите текущее изменение управляемого аккаунта перед переключением системного аккаунта.";
 "Gateway region" = "Регион шлюза";
 "Gemini CLI not found" = "Gemini CLI не найден";
 "General" = "Общие";
+
+"Network proxy" = "Сетевой прокси";
+"Proxy (optional)" = "Прокси (необязательно)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Оставьте поле пустым для использования системного прокси. Перезапустите CodexBar, чтобы применить изменения.";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS или SOCKS5 host:port. Аутентификация прокси не поддерживается. Удалённые запросы завершаются ошибкой, если прокси недоступен. Адреса localhost, loopback, link-local и .local подключаются напрямую.";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "Вход в GitHub Copilot";
 "GitHub Login" = "Вход в GitHub";
@@ -199,7 +201,6 @@
 "Local" = "Локально";
 "Logging" = "Ведение журнала";
 "Login failed" = "Не удалось войти";
-"Login timed out" = "Время входа истекло";
 "Managed Codex accounts unavailable" = "Управляемые аккаунты Codex недоступны.";
 "Manual" = "Вручную";
 "Menu bar" = "Строка меню";
@@ -211,7 +212,6 @@
 "No cost history data." = "Нет истории расходов.";
 "No data available" = "Нет доступных данных";
 "Workspaces" = "Рабочие пространства";
-"No providers selected" = "Провайдеры не выбраны";
 "No token accounts yet." = "Токен-аккаунтов пока нет.";
 "No usage breakdown data." = "Нет детализации использования.";
 "None" = "Нет";
@@ -238,8 +238,6 @@
 "Open token file" = "Открыть файл токена";
 "OpenAI cookies" = "Cookie OpenAI";
 "OpenAI web extras" = "Доп. данные OpenAI Web";
-"Option A" = "Вариант А";
-"Option B" = "Вариант Б";
 "Optional override if workspace lookup fails." = "Необязательное переопределение на случай, если рабочая область не найдена.";
 "Options" = "Параметры";
 "Override auto-detection with a custom IDE base path" = "Переопределить автоопределение собственным базовым путём IDE.";
@@ -251,7 +249,6 @@
 "Paste token…" = "Вставить токен…";
 "Personal" = "Личное";
 "Picker" = "Выбор";
-"Picker subtitle" = "Описание выбора";
 "Placeholder" = "Подсказка";
 "Plan" = "План";
 "Plan Usage" = "Использование плана";
@@ -272,7 +269,7 @@
 "Status" = "Статус";
 "Store multiple Abacus AI Cookie headers." = "Хранить несколько Cookie-заголовков Abacus AI.";
 "Store multiple Augment Cookie headers." = "Хранить несколько Cookie-заголовков Augment.";
-"Store multiple Cursor Cookie headers." = "Хранить несколько Cookie-заголовков Cursor.";
+"Store multiple Grok Build Cookie headers." = "Хранить несколько Cookie-заголовков Grok Build.";
 "Store multiple MiniMax Cookie headers." = "Хранить несколько Cookie-заголовков MiniMax.";
 "Store multiple Mistral Cookie headers." = "Хранить несколько Cookie-заголовков Mistral.";
 "Store multiple OpenCode Cookie headers." = "Хранить несколько Cookie-заголовков OpenCode.";
@@ -288,7 +285,6 @@
 "terminal_app_title" = "Терминал по умолчанию";
 "The default Codex account on this Mac." = "Аккаунт Codex по умолчанию на этом Mac.";
 "Toggle" = "Переключить";
-"Toggle subtitle" = "Описание переключателя";
 "Token" = "Токен";
 "True" = "Да";
 "Unsupported" = "Не поддерживается";
@@ -296,6 +292,9 @@
 "Updates unavailable in this build." = "Обновления недоступны в этой сборке.";
 "Usage" = "Использование";
 "Usage breakdown" = "Детализация использования";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "Для запроса прямого доступа выберите OAuth и нажмите «Обновить».";
 "Usage source" = "Источник использования";
 "Use international or China mainland console gateways for quota fetches." = "Использовать международный или материковый китайский шлюз консоли для получения квот.";
 "Version" = "Версия";
@@ -305,7 +304,6 @@
 "Website" = "Сайт";
 "Weekly token limit" = "Еженедельный лимит токенов";
 "Weekly usage" = "Еженедельное использование";
-"Weekly usage unavailable for this account." = "Еженедельное использование недоступно для этого аккаунта.";
 "Yes" = "Да";
 "built_format" = "Сборка %@";
 "copilot_device_code" = "Код устройства скопирован в буфер обмена: %1$@\n\nПодтвердить по адресу: %2$@";
@@ -316,14 +314,9 @@
 "cost_status_no_data" = "%@: данных пока нет";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: не поддерживается";
-"credits_remaining" = "Кредиты: %@";
-"cursor_on_demand" = "По требованию: %@";
-"cursor_on_demand_with_limit" = "По требованию: %1$@ / %2$@";
-"extra_usage_format" = "Дополнительное использование: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Обнаружено: %@. Используйте AI-помощник один раз, чтобы сгенерировать данные о квотах, затем обновите CodexBar.";
 "jetbrains_detected_select" = "Обнаружено: %@. Выберите предпочитаемый IDE в настройках, затем обновите CodexBar.";
 "last_fetch_failed_with_provider" = "Последнее получение %@ не удалось:";
-"last_spend" = "Последняя трата: %@";
 "multiple_workspaces_found" = "CodexBar нашёл несколько рабочих областей для %@. Выберите рабочую область для добавления.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Выберите до %@ провайдеров";
@@ -370,15 +363,13 @@
 "cost_summary_style_inline" = "Только в строке";
 "cost_summary_style_submenu" = "Только подменю";
 "cost_summary_style_both" = "Оба";
-"cost_summary_style_inline_help" = "Показывает сводку затрат прямо в главном меню.";
-"cost_summary_style_submenu_help" = "Вместо этого отображается подробное подменю «Стоимость».";
-"cost_summary_style_both_help" = "Показывает как сводку главного меню, так и подробное подменю «Стоимость».";
 "Month to date" = "С начала месяца";
 "cost_history_window_title" = "Окно истории";
 "cost_history_days_title" = "Окно истории: %d дней";
 "cost_auto_refresh_info" = "Автоматическое обновление: общий интервал (минимум 5 минут) · Тайм-аут: 10 минут";
 "cost_comparison_periods_title" = "Показывать более короткие периоды сравнения";
 "cost_comparison_periods_subtitle" = "Добавляет итоги за 7, 30 и 90 дней, если они входят в выбранный период истории. Для этих итогов используется то же локальное сканирование.";
+"claude_cli_refresh_caption" = "При фоновом обновлении данные CLI могут использоваться повторно до 15 минут даже при более коротком интервале. Нажмите «Обновить», чтобы проверить сейчас.";
 "refresh_interval_title" = "Частота обновления";
 "manual_refresh_hint" = "Автообновление отключено; используйте команду меню «Обновить».";
 "refresh_on_open_title" = "Обновить при открытии меню";
@@ -488,7 +479,7 @@
 "merge_icons_title" = "Объединять значки";
 "merge_icons_subtitle" = "Использовать один значок в строке меню с переключателем провайдеров.";
 "merged_icon_style_title" = "Стиль объединённого значка";
-"merged_icon_style_subtitle" = "Переключатель показывает провайдеров по очереди; Стопка показывает двух провайдеров одновременно, каждый в своей строке.";
+"merged_icon_style_subtitle" = "Переключатель показывает провайдеров по очереди; Стопка показывает двух провайдеров одновременно, каждый в своей строке. Сетка 2×2 показывает до четырёх провайдеров в заданном порядке.";
 "merged_icon_style_switcher" = "Переключатель";
 "merged_icon_style_stacked" = "Стопка";
 "merge_icon_stacked_top_provider_title" = "Верхняя строка";
@@ -612,9 +603,11 @@
 "openai_cookies_caption" = "Импорт Cookie и журналы WebKit-сканирования из последней попытки импорта Cookie OpenAI.";
 "no_log_yet" = "Журнала пока нет. Обновите cookie OpenAI в разделе «Провайдеры» → Codex, чтобы запустить импорт.";
 "section_caches" = "Кэши";
-"caches_caption" = "Очистите кэшированные результаты сканирования затрат или кэши cookie браузера.";
+"caches_caption" = "Очистите локальную историю расходов или кэш файлов cookie браузера.";
 "clear_cookie_cache" = "Очистить кэш cookie";
-"clear_cost_cache" = "Очистить кэш затрат";
+"clear_cost_cache" = "Очистить историю расходов";
+"clear_cost_cache_confirmation" = "Очистить историю расходов для всех аккаунтов?";
+"clear_cost_cache_warning" = "Невозможно восстановить расходы из отсутствующих или нечитаемых сеансов и архивов Codex.";
 "section_notifications" = "Уведомления";
 "notifications_caption" = "Запускает тестовые уведомления для 5-часового окна сеанса (исчерпано/восстановлено).";
 "post_depleted" = "Показать «исчерпано»";
@@ -652,14 +645,7 @@
 "metric_mistral_monthly_plan" = "Ежемесячный план";
 
 /* Display modes */
-"display_mode_percent" = "Процент";
 "display_mode_pace" = "Темп";
-"display_mode_both" = "Оба";
-"display_mode_reset_time" = "Время сброса";
-"display_mode_percent_desc" = "Показывать оставшийся или израсходованный процент (например, 45%)";
-"display_mode_pace_desc" = "Показывать индикатор темпа (например, +5%)";
-"display_mode_both_desc" = "Показывать и процент, и темп (например, 45% · +5%)";
-"display_mode_reset_time_desc" = "Показывать время сброса для выбранного показателя (например, ↻ 15:56).";
 
 /* Provider status */
 "status_operational" = "Работает";
@@ -694,15 +680,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "JetBrains IDE с включённым AI Assistant не обнаружена. Установите JetBrains IDE и включите AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "API-токен z.ai не найден. Задайте apiKey в ~/.codexbar/config.json или Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Отсутствует API-ключ DeepSeek.";
-"All Systems Operational" = "Все системы в рабочем состоянии";
 "Last 30 days" = "Последние 30 дней";
 "This month" = "В этом месяце";
 "Store multiple OpenAI API keys." = "Хранить несколько API-ключей OpenAI.";
 "Admin API key" = "Admin API-ключ";
 "Open billing" = "Открыть биллинг";
-"Google accounts" = "Аккаунты Google";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Хранить несколько аккаунтов Antigravity Google OAuth для быстрого переключения.";
-"Add Google Account" = "Добавить аккаунт Google";
 "Open Token Plan" = "Открыть Token Plan";
 "Text Generation" = "Генерация текста";
 "Text to Speech" = "Преобразование текста в речь";
@@ -710,7 +692,7 @@
 "Image Generation" = "Генерация изображений";
 "No local data found" = "Локальные данные не найдены";
 "Credits unavailable; keep Codex running to refresh." = "Кредиты недоступны; оставьте Codex запущенным для обновления.";
-"No available fetch strategy for minimax." = "Нет доступной стратегии получения для MiniMax.";
+"Check the usage source and sign-in details for %@." = "Проверьте источник данных об использовании и данные для входа в %@.";
 "No OpenCode session cookies found in browsers." = "В браузерах не найдены cookie сеанса OpenCode.";
 "Today" = "Сегодня";
 "Today tokens" = "Токены сегодня";
@@ -746,8 +728,6 @@
 "Updated just now" = "Обновлено только что";
 "Projected empty in %@" = "По прогнозу закончится через %@";
 "Runs out in %@" = "Закончится через %@";
-"Pace: %@" = "Темп: %@";
-"Pace: %@ · %@" = "Темп: %@ · %@";
 "1.5× headroom" = "Запас 1,5×";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% риск исчерпания)";
@@ -784,7 +764,6 @@
 "No usage breakdown data available." = "Детализация использования недоступна.";
 
 "Today: %@ · %@ tokens" = "Сегодня: %@ · %@ токенов";
-"Today: %@" = "Сегодня: %@";
 "Est. total (%@): %@" = "Итого, оценка (%@): %@";
 "Hover a bar for details" = "Наведите на полосу, чтобы увидеть подробности";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ токенов";
@@ -794,7 +773,6 @@
 "Login with Google" = "Войти через Google";
 
 /* Popup panels */
-"No usage configured." = "Использование не настроено.";
 "Quota" = "Квота";
 "Daily quota" = "Дневная квота";
 "Total" = "Всего";
@@ -864,9 +842,7 @@
 "output" = "вывод";
 "Requests" = "Запросы";
 "Reported by Mistral billing usage." = "По данным биллинга Mistral.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Добавлять аккаунты через GitHub OAuth Device Flow на выбранном хосте.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Сохраняет каждый вошедший аккаунт Google для быстрого переключения Antigravity. Использует Antigravity.app OAuth, если он доступен, или ANTIGRAVITY_OAUTH_CLIENT_ID и ANTIGRAVITY_OAUTH_CLIENT_SECRET как переопределение.";
 "Manual cleanup: past sessions" = "Ручная очистка: прошлые сеансы";
 "Clearing removes past resume, continue, and rewind history." = "Очистка удалит историю resume, continue и rewind.";
 "Manual cleanup: file checkpoints" = "Ручная очистка: контрольные точки файлов";
@@ -932,8 +908,9 @@
 "Access key ID" = "Идентификатор ключа доступа";
 "Add Account" = "Добавить аккаунт";
 "Adding Account…" = "Добавление аккаунта…";
-"Antigravity login failed" = "Не удалось войти в Antigravity";
-"Antigravity login timed out" = "Время входа в Antigravity истекло";
+"Weekly limit reached" = "Достигнут недельный лимит";
+"antigravity_cli_install" = "Установите или обновите Antigravity CLI до agy v1.5.22 или более новой версии.";
+"antigravity_cli_run_command" = "Выполните %@ в терминале, затем обновите данные в CodexBar.";
 "Auth source" = "Источник авторизации";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Автоматически импортирует cookie браузера из Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Автоматически импортирует данные сеанса Windsurf из localStorage браузера Chromium.";
@@ -970,8 +947,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar запросит у macOS Keychain Cookie-заголовок OpenAI, чтобы получить дополнительные данные дашборда Codex. Нажмите OK, чтобы продолжить.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar запросит у macOS Keychain API-ключ Synthetic, чтобы получить данные об использовании. Нажмите OK, чтобы продолжить.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar запросит у macOS Keychain API-токен z.ai, чтобы получить данные об использовании. Нажмите OK, чтобы продолжить.";
-"Could not open Cursor login in your browser." = "Не удалось открыть вход в Cursor в браузере.";
-"Could not open browser for Antigravity" = "Не удалось открыть браузер для Antigravity.";
+"Could not open Grok Build login in your browser." = "Не удалось открыть вход в Grok Build в браузере.";
 "Credits used" = "Использовано кредитов";
 "Day" = "День";
 "Deployment" = "Развёртывание";
@@ -980,7 +956,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Отсортировано по алфавиту (включённые сначала) — нажмите, чтобы использовать свой порядок.";
 "Endpoint" = "Эндпоинт";
 "Enterprise host" = "Корпоративный хост";
-"Extra usage balance: %@" = "Баланс доп. использования: %@";
 "Keychain Access Required" = "Требуется доступ к Keychain";
 "keychain_prompt_learn_more" = "Узнать больше…";
 "keychain_prompt_privacy_note" = "macOS, а не CodexBar, обрабатывает любой ввод пароля для входа в Mac. Вы можете в любой момент отключить доступ к Keychain в «Настройки» → «Дополнительно».";
@@ -1003,7 +978,6 @@
 "Open T3 Chat Settings" = "Открыть настройки чата T3";
 "Open Volcengine Ark Console" = "Открыть консоль Volcengine Ark";
 "Open projects" = "Открыть проекты";
-"Open this URL manually to continue login:\n\n%@" = "Откройте этот URL вручную, чтобы продолжить вход:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Необязательный идентификатор организации для аккаунтов, связанных с несколькими организациями Anthropic.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Необязательно. Применяется к настроенному Admin API-ключу; выбранные токен-аккаунты не наследуют OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Необязательно. Введите свой хост GitHub Enterprise, например octocorp.ghe.com. Оставьте пустым для github.com.";
@@ -1026,7 +1000,6 @@
 "Paste a full cookie header or the %@ value." = "Вставьте полный Cookie-заголовок или значение %@.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Вставьте Cookie-заголовок или полный снимок cURL из настроек T3 Chat.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Вставьте Cookie-заголовок из запроса к admin.mistral.ai. Он должен содержать cookie ory_session_*.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Вставьте Oasis-Token из авторизованного сеанса браузера на platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Вставьте JSON-пакет %@ из %@.";
 "Paste the %@ value or a full Cookie header." = "Вставьте значение %@ или полный Cookie-заголовок.";
 "Personal account" = "Личный аккаунт";
@@ -1044,7 +1017,7 @@
 "Service" = "Сервис";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Показывать или скрывать кредиты Kiro, процент или оба значения рядом со значком в строке меню.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Показывать использование организаций, в которых вы состоите. Личный аккаунт отображается всегда.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Войдите в cursor.com в браузере, затем обновите Cursor в CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Войдите в cursor.com в браузере, затем обновите Grok Build в CodexBar.";
 "Simulated error text" = "Имитированный текст ошибки";
 "StepFun platform account (phone number or email)." = "Аккаунт платформы StepFun (номер телефона или адрес электронной почты).";
 "Stored in ~/.codexbar/config.json." = "Хранится в ~/.codexbar/config.json.";
@@ -1060,9 +1033,8 @@
 "T3 Chat cookie" = "Cookie чата T3";
 "Team mode" = "Командный режим";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "Этот аккаунт больше недоступен в CodexBar. Обновите список аккаунтов и повторите попытку.";
-"The browser login did not complete in time. Try Antigravity login again." = "Вход в браузере не завершился вовремя. Попробуйте войти в Antigravity ещё раз.";
-"Timed out waiting for Cursor login. %@" = "Истекло время ожидания входа в Cursor. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Истекло время ожидания входа в Cursor. %@ Последняя ошибка: %@";
+"Timed out waiting for Grok Build login. %@" = "Истекло время ожидания входа в Grok Build. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Истекло время ожидания входа в Grok Build. %@ Последняя ошибка: %@";
 "Today requests" = "Запросы сегодня";
 "Total (30d): %@ credits" = "Итого (30д): %@ кредитов";
 "Username" = "Имя пользователя";
@@ -1090,6 +1062,7 @@
 "language_persian" = "فارسی";
 "language_thai" = "ไทย";
 "language_galician" = "Galego";
+"language_czech" = "Čeština";
 "Limit Reset Credits" = "Кредиты сброса лимита";
 "1 available" = "1 доступен";
 "%d available" = "%d доступен";
@@ -1130,11 +1103,11 @@
 "Select profile…" = "Выбрать профиль…";
 
 "Choose a supported browser so CodexBar can read the matching account." = "Выберите поддерживаемый браузер, чтобы CodexBar мог прочитать соответствующую учетную запись.";
-"Choose Cursor account" = "Выберите учетную запись Cursor";
-"Choose which Cursor account CodexBar should use." = "Выберите, какую учетную запись Cursor следует использовать CodexBar.";
-"Finish switching to a different Cursor account in your browser, then try again." = "Завершите переключение на другую учетную запись Cursor в браузере, а затем повторите попытку.";
-"Timed out waiting for Cursor account switch. %@" = "Истекло время ожидания переключения учетной записи Cursor. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Истекло время ожидания переключения учетной записи Cursor. %@ Последняя ошибка: %@";
+"Choose Grok Build account" = "Выберите учетную запись Grok Build";
+"Choose which Grok Build account CodexBar should use." = "Выберите, какую учетную запись Grok Build следует использовать CodexBar.";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Завершите переключение на другую учетную запись Grok Build в браузере, а затем повторите попытку.";
+"Timed out waiting for Grok Build account switch. %@" = "Истекло время ожидания переключения учетной записи Grok Build. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Истекло время ожидания переключения учетной записи Grok Build. %@ Последняя ошибка: %@";
 "Use Account" = "Использовать учетную запись";
 /* Spend dashboard */
 "tab_usage_spend" = "Использование и расходы";
@@ -1167,7 +1140,6 @@
 "%d hours of usage data across 1 service" = "%d часов данных использования по 1 службе";
 "1 hour of usage data across %d services" = "1 час данных использования по %d службам";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d полных 5-часовых окон недельного лимита · %d окон до сброса";
-"Weekly can run out ≈%d windows early" = "Недельный лимит может закончиться на ≈%d окон раньше";
 "Estimated: %@" = "Оценка: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "лимит сессии";
@@ -1502,7 +1474,6 @@
 "Allow reading Claude Code's credentials" = "Разрешить чтение учетных данных Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Аутентификация";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Автоматически пропускает отчеты agy без идентификации учетной записи для выбранных или внедренных учетных записей Google. Попробуйте Local API / agy CLI, чтобы использовать локальное приложение или учетную запись agy, которая может отличаться.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Сначала автоматически пробуется ключ Factory API, затем возвращается к cookies/WorkOS при сбоях аутентификации или восстанавливаемом API.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Автоматически пробует Amp CLI, получает доступ к токены, затем к браузеру cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Автоматически пробует Grok CLI, SuperGrok OAuth, браузер cookies, затем носитель gRPC.";
@@ -1558,8 +1529,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Создайте ключ по адресу app.fireworks.ai/settings.. Тот же ключ разрешает чтение счетов.";
 "Credits + percent" = "Кредиты и остаток в процентах";
 "Credits left" = "Осталось Кредиты";
-"Cursor-metered" = "Измеренное использование в Cursor";
-"Cursor-metered: %@ (%@)" = "Cursor-измеренный: %1$@ (%2$@)";
+"Grok Build-metered" = "Измеренное использование в Grok Build";
+"Grok Build-metered: %@ (%@)" = "Grok Build-измеренный: %1$@ (%2$@)";
 "DATA THROUGH %@" = "Данные на %@";
 "Daily usage" = "Ежедневное использование";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "По умолчанию при установке используется AZURE_OPENAI_API_VERSION.";
@@ -1605,7 +1576,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Локальный шлюз Wayfinder. Опрос работоспособности, разделения маршрутизации и экономии только для чтения — запросы никогда не читаются и не отправляются.";
 "Local session cost estimates" = "Смета расходов на локальный сеанс";
 "Login Failed" = "Ошибка входа";
-"Login Successful" = "Вход успешен";
 "Low Power Mode" = "Режим низкого энергопотребления";
 "Managed Codex account data is unavailable." = "Данные управляемого аккаунта Codex недоступны.";
 "Managed Codex login in progress…" = "Выполняется управляемый вход в систему Codex…";
@@ -1723,7 +1693,6 @@
 "Request quota" = "Запрос Квота";
 "Requesting login…" = "Запрос входа…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Обязательно. Введите здесь обычный ключ API или ключ управления API. Ключи управления также позволяют активировать учетную запись на официальном OpenRouter API.";
-"Reset: %@" = "Сброс: %@";
 "Resets every 5 hours" = "Сбрасывается каждые 5 часов";
 "Resets in" = "Сбрасывается через";
 "Runs out" = "Ожидаемое исчерпание";
@@ -1797,8 +1766,6 @@
 "Weekly (7-day)" = "Еженедельно (7 дней)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "Если включено, автоматически запускается поставщик, локальное использование и хранилище обновляются не чаще, чем каждые 30 минут. Ручное обновление остается доступным. Автоматически соответствует настройке режима низкого энергопотребления системы.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Без настроенных учетных данных API установите и подтвердите подлинность «arkcli» для использования плана кодирования/агента. Существующие учетные данные API остаются действительными.";
-"You can close this window and return to CodexBar." = "Вы можете закрыть это окно и вернуться к CodexBar.";
-"You can close this window and try again." = "Вы можете закрыть это окно и повторить попытку.";
 "ZoomMate capture" = "Захват ZoomMate";
 "a1.small-equivalent hours" = "a1.small-эквивалент часов";
 "after reset" = "после сброса";
@@ -1955,6 +1922,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Подсказки";
 "Session cookies" = "Сеанс cookies";
+"All saved sessions use the same User-Agent." = "Все сохранённые сеансы используют один и тот же User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Сохраните несколько заголовков TypeSafe Cookie.";
 "Base" = "База";
 "T3 Chat cost summary is not supported." = "Сводка затрат T3 Chat не поддерживается.";
@@ -1985,6 +1953,7 @@
 "Current" = "Текущий";
 "Refill" = "Пополнить";
 "Monthly credits" = "Ежемесячно Кредиты";
+"No cap" = "Без лимита";
 "Nous Portal cost summary is not available." = "Nous Сводная информация о стоимости портала недоступна.";
 "Rolling" = "Роллинг";
 "Voices" = "Голоса";
@@ -2030,8 +1999,8 @@
 "Atlas Cloud API key" = "Atlas Cloud API ключ";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Сохраняется в локальном файле конфигурации CodexBar. Или установите ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Пятичасовой Квота";
-"Weekly tokens" = "Еженедельно токены";
 "Synthetic cost summary is not supported." = "Сводка затрат Synthetic не поддерживается.";
+"Unlimited" = "Без ограничений";
 "Add-on credits" = "Дополнение Кредиты";
 "Store multiple Replicate Cookie headers." = "Сохраните несколько заголовков Replicate Cookie.";
 "Fuel Pack" = "Топливный пакет";
@@ -2057,10 +2026,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Сохраните несколько заголовков Ollama Cookie или значений сеанса.";
 "Cookie header or bare session value" = "Заголовок Cookie или чистое значение сеанса";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth учетные данные JSON";
 "Gemini Models" = "Модели Gemini";
 "Claude and GPT" = "Claude и GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Личный бюджет";
 "Team budget" = "Бюджет команды";
@@ -2094,6 +2061,7 @@
 "ZenMux cost history is not exposed by the Management API." = "История затрат ZenMux не раскрывается руководству API.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Хранится в ~/.codexbar/config.json. Стандартные ключи вывода ZenMux API не поддерживаются.";
 "ZenMux management key…" = "Ключ управления ZenMux…";
+"Included API" = "Лимит API в тарифе";
 "Monthly Plan" = "Ежемесячный план подписки";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Считывает ключ Квота, ограничения подписки, использование и баланс кошелька из /v1/usage.";
 "sub2api spend is reported by its usage API." = "О расходах sub2api сообщается по их использованию API.";
@@ -2156,7 +2124,7 @@
 
 "Add folder…" = "Добавить папку…";
 "Additional Gemini profile homes" = "Дополнительные домашние каталоги профилей Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Необязательно. Выберите папку .gemini для каждого профиля, чтобы объединить локальную историю токенов и затрат. Основной домашний каталог всегда включается. Это не влияет на процесс входа в систему или квоты.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Необязательно. Выберите папку Gemini для каждого профиля (обычно .gemini; для T3 Code это папка профиля, содержащая antigravity-acp), чтобы объединить локальную историю токенов и затрат. Основной домашний каталог всегда включается. Это не влияет на процесс входа в систему или квоты.";
 
 /* Selected browser profile */
 "Browser profile" = "Профиль браузера";
@@ -2580,6 +2548,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo ограничивает частоту запросов. Повторите попытку позже.";
 "Tripo request failed. Try refreshing later." = "Запрос к Tripo не выполнен. Попробуйте обновить позже.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Показывать использование Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy ограничивает частоту запросов. Повторите попытку позже.";
+"Meshy request failed. Try refreshing later." = "Запрос к Meshy не выполнен. Попробуйте обновить позже.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Подтвердите код устройства GitHub, чтобы сохранить учётную запись с токеном Copilot.";
@@ -2628,11 +2601,15 @@
 "TrustedRouter request failed. Try refreshing later." = "Запрос к TrustedRouter не выполнен. Попробуйте обновить позже.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"International" = "Международный";
 "China mainland" = "Материковый Китай";
 "Singapore" = "Сингапур";
 "MiMo is rate limiting requests. Try again later." = "MiMo ограничивает частоту запросов. Повторите попытку позже.";
 "MiMo request failed. Try refreshing later." = "Запрос к MiMo не выполнен. Попробуйте обновить позже.";
 "Skip cost refresh" = "Пропустить обновление стоимости";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "Данные о расходах Grok Build не найдены. Войдите в Grok Build через браузер или приложение Grok Build.";
+"Show Grok Build usage" = "Показывать использование Grok Build";
 
 "Large models (monthly)" = "Большие модели (за месяц)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google требует проверки в браузере. Откройте gemini.google.com/usage в браузере, где выполнен вход в аккаунт, затем обновите данные.";
@@ -2645,6 +2622,18 @@
 "Morse is rate limiting requests. Try again later." = "Morse ограничивает частоту запросов. Повторите попытку позже.";
 "Morse request failed. Try refreshing later." = "Запрос к Morse не выполнен. Попробуйте обновить позже.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Показывать использование Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Выполните higgsfield auth login и выберите рабочее пространство командой higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield ограничивает частоту запросов. Повторите попытку позже.";
+"Higgsfield request failed. Try refreshing later." = "Запрос к Higgsfield не выполнен. Попробуйте обновить позже.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield вернул неизвестный ответ. Обновите CodexBar и повторите попытку.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Показывать использование Google AI Ultra";
+"Monthly allowance" = "Месячный лимит";
+"Google AI Ultra cost summary is not available." = "Сводка расходов Google AI Ultra недоступна.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo usage" = "Показывать использование Proton Lumo";
 "cache_savings_title" = "Экономия кеша по прайс-листу API";
 "cache_savings_help" = "Оценка тех же запросов как обычного ввода по прайс-листу API, отдельно от подписки. Для неизвестного срока записи кеша применяется часовой тариф. Запросы без цены или без тарифа API исключены.";
 "cache_savings_ratio" = "Экономия / стоимость API тех же запросов: %@×.";
@@ -2659,6 +2648,8 @@
 "Weekly reset" = "Еженедельный сброс";
 "G W" = "G Н";
 "C/G W" = "C/G Н";
+"G 5h" = "G 5ч";
+"C/G 5h" = "C/G 5ч";
 "Gemini weekly" = "Gemini за неделю";
 "Claude/GPT weekly" = "Claude/GPT за неделю";
 "Gemini 5-hour" = "Gemini за 5 часов";
@@ -2675,3 +2666,6 @@
 "Mistral's billing API did not return usable allowances." = "API биллинга Mistral не вернул пригодные данные о квотах.";
 "Could not reach the Mistral billing API." = "Не удалось подключиться к API биллинга Mistral.";
 "Mistral billing budget request failed." = "Не удалось получить бюджет биллинга Mistral.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %1$@ списано · %2$d запрос (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %1$@ списано · %2$d запросов (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "Вы вышли из Claude Code. Выполните `claude auth login`.";

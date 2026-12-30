@@ -50,15 +50,6 @@ public struct ProviderFetchContext: Sendable {
     /// Restricts a Claude retry to the credential-owning CLI after an ambient account mismatch rejects OAuth.
     /// The original source mode remains intact so background interaction gates still apply.
     public let claudeOwnerCLIRecoveryOnly: Bool
-    /// Whether warm CLI helper sessions (such as the managed Antigravity `agy`
-    /// process) may outlive a single fetch. True for long-lived hosts (the app,
-    /// `codexbar serve`); false for one-shot CLI invocations that should reset
-    /// the session after each fetch.
-    public let persistsCLISessions: Bool
-    /// Minimum idle lifetime for persistent CLI helper sessions. Long-lived
-    /// hosts set this beyond their refresh cadence so a slow cold start can
-    /// recover on the next refresh.
-    public let persistentCLISessionIdleWindow: TimeInterval?
     /// Already-resolved CLI version from Settings (or the CLI's shared detector).
     /// Codex PAT User-Agent consumes this instead of spawning `codex --version`.
     public let resolvedCLIVersion: String?
@@ -84,8 +75,6 @@ public struct ProviderFetchContext: Sendable {
         settingsWriter: SettingsWriter? = nil,
         costUsageHistoryDays: Int = 30,
         claudeOwnerCLIRecoveryOnly: Bool = false,
-        persistsCLISessions: Bool = false,
-        persistentCLISessionIdleWindow: TimeInterval? = nil,
         resolvedCLIVersion: String? = nil)
     {
         self.runtime = runtime
@@ -108,15 +97,7 @@ public struct ProviderFetchContext: Sendable {
         self.settingsWriter = settingsWriter
         self.costUsageHistoryDays = max(1, min(365, costUsageHistoryDays))
         self.claudeOwnerCLIRecoveryOnly = claudeOwnerCLIRecoveryOnly
-        self.persistsCLISessions = persistsCLISessions
-        self.persistentCLISessionIdleWindow = persistentCLISessionIdleWindow
         self.resolvedCLIVersion = resolvedCLIVersion
-    }
-}
-
-public enum ProviderCLISessionLifecycle {
-    public static func shutdownPersistentSessions() async {
-        await AntigravityCLISession.shared.reset()
     }
 }
 
@@ -290,15 +271,26 @@ public enum ProviderFetchError: LocalizedError, Sendable {
     public var errorDescription: String? {
         switch self {
         case let .noAvailableStrategy(provider):
-            if provider == .kiro {
-                return "Kiro usage requires the Kiro CLI. Install it from https://kiro.dev/docs/cli/ and run 'kiro-cli login' first."
+            let descriptor = ProviderDescriptorRegistry.descriptor(for: provider)
+            if let message = descriptor.fetchPlan.unavailableMessage {
+                return UsageFormatter.localized(message)
             }
-            return "No available fetch strategy for \(provider.rawValue)."
+            return String(
+                format: UsageFormatter.localized("Check the usage source and sign-in details for %@."),
+                descriptor.metadata.displayName)
         }
     }
 }
 
-public struct ProviderFetchClassifiedError: LocalizedError, Sendable, Equatable {
+package protocol ProviderAuthenticationFailure: Error {
+    var isAuthenticationFailure: Bool { get }
+}
+
+public struct ProviderFetchClassifiedError: LocalizedError, Sendable, Equatable, ProviderAuthenticationFailure {
+    package var isAuthenticationFailure: Bool {
+        self.kind == .authenticationExpired || self.kind == .missingCredential
+    }
+
     public static let maximumRetryAfterSeconds: TimeInterval = 10
 
     public enum Kind: String, Sendable, CaseIterable {
@@ -533,10 +525,21 @@ enum ProviderFetchDelayedRetry {
 }
 
 public struct ProviderFetchPlan: Sendable {
+    public let unavailableMessage: String?
     public let sourceModes: Set<ProviderSourceMode>
     public let pipeline: ProviderFetchPipeline
 
-    public init(sourceModes: Set<ProviderSourceMode>, pipeline: ProviderFetchPipeline) {
+    /// Check the same explicit inputs as the web strategy, without probing a browser or its cache.
+    public let hasDirectWebSource: @Sendable (ProviderFetchContext) -> Bool
+
+    public init(
+        sourceModes: Set<ProviderSourceMode>,
+        unavailableMessage: String? = nil,
+        hasDirectWebSource: @escaping @Sendable (ProviderFetchContext) -> Bool = { _ in false },
+        pipeline: ProviderFetchPipeline)
+    {
+        self.hasDirectWebSource = hasDirectWebSource
+        self.unavailableMessage = unavailableMessage
         self.sourceModes = sourceModes
         self.pipeline = pipeline
     }

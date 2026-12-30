@@ -216,11 +216,23 @@ struct ModelsDevProvider: Codable, Equatable {
     }
 }
 
-struct ModelsDevModel: Codable, Equatable {
-    var id: String
-    var name: String?
-    var cost: ModelsDevCost?
-    var limit: ModelsDevLimit?
+/// Keep one reference per dictionary bucket instead of reserving space for all optional rates in empty buckets.
+final class ModelsDevModel: Codable, Equatable, Sendable {
+    let id: String
+    let name: String?
+    let cost: ModelsDevCost?
+    let limit: ModelsDevLimit?
+
+    init(id: String, name: String? = nil, cost: ModelsDevCost? = nil, limit: ModelsDevLimit? = nil) {
+        self.id = id
+        self.name = name
+        self.cost = cost
+        self.limit = limit
+    }
+
+    static func == (lhs: ModelsDevModel, rhs: ModelsDevModel) -> Bool {
+        lhs.id == rhs.id && lhs.name == rhs.name && lhs.cost == rhs.cost && lhs.limit == rhs.limit
+    }
 
     var normalizedID: String {
         ModelsDevModelIDNormalizer.normalize(self.id)
@@ -419,6 +431,8 @@ struct ModelsDevCacheArtifact: Codable, Equatable {
     var version: Int
     var fetchedAt: Date
     var catalog: ModelsDevCatalog
+    /// The server's name for the download this catalog came from.
+    var entityTag: String?
 }
 
 struct ModelsDevCacheLoadResult: Equatable {
@@ -444,38 +458,47 @@ private final class ModelsDevCacheMemo: @unchecked Sendable {
         case failure(ModelsDevCache.Error)
     }
 
-    private struct Entry {
+    private final class Entry {
         let metadata: ModelsDevCache.FileMetadata
-        let outcome: Outcome
+        let lock = NSLock()
+        var outcome: Outcome?
+
+        init(metadata: ModelsDevCache.FileMetadata) {
+            self.metadata = metadata
+        }
     }
 
     private let lock = NSLock()
     private var entries: [String: Entry] = [:]
 
-    func outcome(path: String, metadata: ModelsDevCache.FileMetadata) -> Outcome? {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        guard let entry = self.entries[path],
-              entry.metadata == metadata
-        else {
-            return nil
+    func outcome(path: String, metadata: ModelsDevCache.FileMetadata, read: () -> Outcome) -> Outcome {
+        let entry = self.lock.withLock {
+            if let entry = self.entries[path], entry.metadata == metadata { return entry }
+            if self.entries.count >= 128, self.entries[path] == nil {
+                self.entries.removeAll(keepingCapacity: true)
+            }
+            let entry = Entry(metadata: metadata)
+            self.entries[path] = entry
+            return entry
         }
-        return entry.outcome
+
+        // Only readers of the same file revision wait for its decode. Invalidation detaches this entry.
+        return entry.lock.withLock {
+            if let outcome = entry.outcome { return outcome }
+            let outcome = read()
+            entry.outcome = outcome
+            return outcome
+        }
     }
 
-    func store(path: String, metadata: ModelsDevCache.FileMetadata, outcome: Outcome) {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        if self.entries.count >= 128, self.entries[path] == nil {
-            self.entries.removeAll(keepingCapacity: true)
+    /// Replaces what is known about a file. Without an outcome the next reader decodes it.
+    func update(path: String, known: (metadata: ModelsDevCache.FileMetadata, outcome: Outcome)? = nil) {
+        let entry = known.map { known in
+            let entry = Entry(metadata: known.metadata)
+            entry.outcome = known.outcome
+            return entry
         }
-        self.entries[path] = Entry(metadata: metadata, outcome: outcome)
-    }
-
-    func invalidate(path: String) {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        self.entries.removeValue(forKey: path)
+        self.lock.withLock { self.entries[path] = entry }
     }
 }
 
@@ -497,6 +520,7 @@ enum ModelsDevCache {
     private struct RefreshMetadata: Codable {
         let catalogStamp: CostUsageClaudeFileStamp
         let fetchedAt: Date
+        let entityTag: String?
     }
 
     private static let memo = ModelsDevCacheMemo()
@@ -566,12 +590,9 @@ enum ModelsDevCache {
         self.metadataReadRecorder?.record()
 
         // Staleness depends on `now`, so the result is always rebuilt; only the read+decode outcome is memoized.
-        if let outcome = Self.memo.outcome(path: url.path, metadata: metadata) {
-            return Self.result(for: outcome, now: now)
+        let outcome = Self.memo.outcome(path: url.path, metadata: metadata) {
+            Self.readOutcome(at: url, metadata: metadata)
         }
-
-        let outcome = Self.readOutcome(at: url, metadata: metadata)
-        Self.memo.store(path: url.path, metadata: metadata, outcome: outcome)
         return Self.result(for: outcome, now: now)
     }
 
@@ -595,6 +616,7 @@ enum ModelsDevCache {
            CostUsageClaudeFileStamp.read(at: url) == metadata.catalog
         {
             decoded.fetchedAt = refresh.fetchedAt
+            decoded.entityTag = refresh.entityTag
         }
         return .decoded(decoded)
     }
@@ -612,11 +634,17 @@ enum ModelsDevCache {
     }
 
     @discardableResult
-    static func save(catalog: ModelsDevCatalog, fetchedAt: Date = Date(), cacheRoot: URL? = nil) -> Bool {
+    static func save(
+        catalog: ModelsDevCatalog,
+        fetchedAt: Date = Date(),
+        entityTag: String? = nil,
+        cacheRoot: URL? = nil) -> Bool
+    {
         let artifact = ModelsDevCacheArtifact(
             version: Self.artifactVersion,
             fetchedAt: fetchedAt,
-            catalog: catalog)
+            catalog: catalog,
+            entityTag: entityTag)
         return self.save(artifact: artifact, cacheRoot: cacheRoot)
     }
 
@@ -626,30 +654,50 @@ enum ModelsDevCache {
         let dir = url.deletingLastPathComponent()
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
 
-        let encoder = JSONEncoder()
-        encoder.dateEncodingStrategy = .iso8601
         let stamp = CostUsageClaudeFileStamp.read(at: url)
         let cached = Self.load(cacheRoot: cacheRoot).artifact
-        let destination: URL
-        let data: Data
         do {
             if let stamp, cached?.version == artifact.version, cached?.catalog == artifact.catalog,
                CostUsageClaudeFileStamp.read(at: url) == stamp
             {
-                // Fetch time must survive relaunches without invalidating consumers of the catalog stamp.
-                destination = url.appendingPathExtension("refresh")
-                data = try encoder.encode(RefreshMetadata(catalogStamp: stamp, fetchedAt: artifact.fetchedAt))
+                try Self.saveRefresh(of: artifact, stamp: stamp, at: url)
             } else {
-                destination = url
-                data = try encoder.encode(artifact)
+                try Self.encoder.encode(artifact).write(to: url, options: [.atomic])
+                Self.memo.update(path: url.path)
             }
-            try data.write(to: destination, options: [.atomic])
-            // Either the catalog or its successful fetch time changed.
-            Self.memo.invalidate(path: url.path)
             return true
         } catch {
             return false
         }
+    }
+
+    /// Records that the server still has the catalog with this tag. A catalog that another process saved meanwhile
+    /// has a different stamp and ignores the record.
+    static func confirm(entityTag: String?, fetchedAt: Date, cacheRoot: URL?) -> Bool {
+        let url = self.cacheFileURL(cacheRoot: cacheRoot)
+        guard let stamp = CostUsageClaudeFileStamp.read(at: url),
+              var artifact = Self.load(cacheRoot: cacheRoot).artifact, artifact.entityTag == entityTag
+        else { return false }
+        artifact.fetchedAt = fetchedAt
+        return (try? Self.saveRefresh(of: artifact, stamp: stamp, at: url)) != nil
+    }
+
+    /// Fetch time must survive relaunches without invalidating consumers of the catalog stamp.
+    private static func saveRefresh(
+        of artifact: ModelsDevCacheArtifact, stamp: CostUsageClaudeFileStamp, at url: URL) throws
+    {
+        let refreshURL = url.appendingPathExtension("refresh")
+        try self.encoder.encode(RefreshMetadata(
+            catalogStamp: stamp, fetchedAt: artifact.fetchedAt, entityTag: artifact.entityTag))
+            .write(to: refreshURL, options: [.atomic])
+        let metadata = FileMetadata(catalog: stamp, refresh: CostUsageClaudeFileStamp.read(at: refreshURL))
+        self.memo.update(path: url.path, known: (metadata, .decoded(artifact)))
+    }
+
+    private static var encoder: JSONEncoder {
+        let encoder = JSONEncoder()
+        encoder.dateEncodingStrategy = .iso8601
+        return encoder
     }
 }
 
@@ -664,7 +712,7 @@ struct URLSessionModelsDevTransport: ModelsDevHTTPTransport {
         if let provider {
             return try await ProviderHTTPClient(session: .shared, provider: provider).data(for: request)
         }
-        return try await URLSession.shared.data(for: request)
+        return try await URLSession.shared.proxyData(for: request)
     }
 }
 
@@ -686,17 +734,22 @@ struct ModelsDevClient: Sendable {
         self.transport = transport
     }
 
-    func fetchCatalog() async throws -> ModelsDevCatalog {
-        var request = URLRequest(url: self.url)
+    /// Returns nil when the catalog still is the one with this tag.
+    func fetchCatalog(
+        unlessTagged knownTag: String? = nil) async throws -> (catalog: ModelsDevCatalog, entityTag: String?)?
+    {
+        var request = URLRequest(url: self.url, cachePolicy: .reloadIgnoringLocalCacheData, timeoutInterval: 20)
         request.httpMethod = "GET"
-        request.timeoutInterval = 20
+        request.setValue(knownTag, forHTTPHeaderField: "If-None-Match")
 
         let (data, response) = try await self.transport.data(for: request)
         guard let http = response as? HTTPURLResponse else { throw Error.invalidResponse }
+        if http.statusCode == 304, knownTag != nil { return nil }
         guard (200..<300).contains(http.statusCode) else { throw Error.httpStatus(http.statusCode) }
 
         do {
-            return try JSONDecoder().decode(ModelsDevCatalog.self, from: data)
+            let catalog = try JSONDecoder().decode(ModelsDevCatalog.self, from: data)
+            return (catalog, http.value(forHTTPHeaderField: "ETag"))
         } catch {
             throw Error.invalidJSON
         }
@@ -783,11 +836,16 @@ enum ModelsDevPricingPipeline {
         client: ModelsDevClient) async -> Bool
     {
         do {
-            let catalog = try await client.fetchCatalog()
-            guard catalog.isPlausibleRefresh() else { return false }
+            let knownTag = ModelsDevCache.load(now: now, cacheRoot: cacheRoot).artifact?.entityTag
+            guard let fetched = try await client.fetchCatalog(unlessTagged: knownTag) else {
+                return ModelsDevCache.confirm(entityTag: knownTag, fetchedAt: now, cacheRoot: cacheRoot)
+            }
+            guard fetched.catalog.isPlausibleRefresh() else { return false }
             let oldCatalog = ModelsDevCache.load(now: now, cacheRoot: cacheRoot).artifact?.catalog
-            let refreshedCatalog = oldCatalog.map { catalog.mergingFallbackPricing(from: $0) } ?? catalog
-            return ModelsDevCache.save(catalog: refreshedCatalog, fetchedAt: now, cacheRoot: cacheRoot)
+            let refreshedCatalog = oldCatalog.map { fetched.catalog.mergingFallbackPricing(from: $0) }
+                ?? fetched.catalog
+            return ModelsDevCache.save(
+                catalog: refreshedCatalog, fetchedAt: now, entityTag: fetched.entityTag, cacheRoot: cacheRoot)
         } catch {
             return false
         }

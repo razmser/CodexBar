@@ -17,6 +17,10 @@ Doubao reads Coding Plan and Agent Plan quota windows from the official `arkcli`
 
 To keep using API credentials instead, paste an API key or AK/SK pair in provider settings. Environment variables `ARK_API_KEY`, `VOLCENGINE_API_KEY`, and `DOUBAO_API_KEY` remain supported.
 
+Keep the Volcengine access key and secret together. If you previously split the pair between settings and
+environment variables, save both in settings or clear both fields and set both variables together. With only
+one saved half, Auto and API stop before contacting Ark or starting an ambient arkcli session.
+
 ### Multiple Ark API keys
 
 Use **Doubao API-key accounts** in Settings → Providers → Doubao to save labeled Ark API keys. The shared account
@@ -33,14 +37,19 @@ account editor. API keys expose the existing Coding Plan request-limit probe, no
 windows; valid keys without reliable request-limit headers still show limits as unavailable.
 
 ## Behavior
+- The app and CLI use the same saved `source` setting (`auto`, `cli`, or `api`) unless a saved account takes priority.
 - Auto mode honors configured API credentials first so an ambient arkcli SSO session cannot silently switch accounts. Without configured credentials, it uses `arkcli usage plan --format json`.
+- Expired Ark SSO sessions show login guidance. Run `arkcli auth login volc-sso` for Volcengine SSO, then refresh. Usage polls set `ARKCLI_NO_UPDATE_NOTIFIER=1`.
 - CLI mode uses only `arkcli`; API mode uses only configured AK/SK or Ark API-key credentials.
 - `arkcli` output provides distinct personal and team Coding Plan and Agent Plan 5-hour, weekly, and monthly windows when those subscriptions are present.
+- When no personal Coding Plan windows are present, menu bar percentages, saved quota lanes and Burn Down
+  widgets use personal Agent Plan windows. Highest usage keeps Doubao eligible until all those windows
+  are exhausted. Team quotas stay separate.
 - The menu bar icon uses personal Agent Plan 5-hour and weekly quotas when the corresponding Coding Plan lanes are absent. Coding Plan lanes keep priority; named Agent Plan windows remain separate in the card.
-- Volcengine AK/SK mode checks Coding Plan and Agent Plan independently, so accounts subscribed to both show both sets of windows.
+- Volcengine AK/SK mode checks Coding Plan and Agent Plan independently, so accounts subscribed to both show both sets of windows. When a configured pair fails, CodexBar reports that error without trying an Ark API key from the environment.
 - Ark API-key endpoint: `POST https://ark.cn-beijing.volces.com/api/coding/v3/chat/completions`
 - Probe model: `ark-code-latest`, the [Coding Plan model alias](https://www.volcengine.com/docs/82379/1925114) that follows the model selected in the Volcengine console. Retired individual model IDs are not retried.
-- Reads `x-ratelimit-remaining-requests`, `x-ratelimit-limit-requests`, and `x-ratelimit-reset-requests` when returned.
+- Reads `x-ratelimit-remaining-requests`, `x-ratelimit-limit-requests`, and `x-ratelimit-reset-requests` when returned. Reset durations can include milliseconds and fractional seconds.
 - If the key is valid but rate-limit headers are missing, CodexBar shows the key as active and links to the dashboard for details.
 - Agent Plan bearer keys for `/api/plan/v3/chat/completions` are not part of the arkcli usage path; see issue #1835.
 

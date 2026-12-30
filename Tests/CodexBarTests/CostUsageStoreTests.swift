@@ -117,11 +117,32 @@ struct CostUsageStoreTests {
         _ = await store.configuration()
 
         let indexes = try SQLiteTestConnection.indexNames(at: store.databaseURL)
-        #expect(indexes.contains("files_path_idx"))
         #expect(indexes.contains("file_day_aggregates_day_idx"))
         #expect(indexes.contains("file_day_aggregates_model_day_idx"))
         #expect(indexes.contains("files_home_path_idx"))
         #expect(indexes.contains("day_aggregates_home_model_idx"))
+    }
+
+    @Test
+    func `a store of an earlier version loses the indexes no query uses`() async throws {
+        let fixture = try StoreFixture()
+        defer { fixture.remove() }
+        let created = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await created.upsertFile(Self.file(path: "/rollouts/a.jsonl", day: "2026-08-01")))
+        let current = try SQLiteTestConnection.indexNames(at: created.databaseURL)
+        await created.closeConnectionForTesting()
+        try SQLiteTestConnection(url: created.databaseURL).execute("""
+        CREATE INDEX files_path_idx ON files(path);
+        CREATE INDEX token_snapshots_day_idx ON token_snapshots(day);
+        CREATE INDEX token_snapshots_timestamp_idx ON token_snapshots(file_id, timestamp_ms, event_index);
+        CREATE INDEX usage_rows_file_idx ON usage_rows(file_id, row_index);
+        CREATE INDEX buffered_lines_file_idx ON buffered_lines(file_id, kind, line_index);
+        """)
+
+        let reopened = CostUsageStore(cacheRoot: fixture.root)
+        #expect(await reopened.readSnapshot().files.count == 1)
+        #expect(await reopened.rebuildCount == 0)
+        #expect(try SQLiteTestConnection.indexNames(at: reopened.databaseURL) == current)
     }
 }
 
@@ -337,7 +358,7 @@ extension CostUsageStoreTests {
         let appendedRows = await store.fetchUsageRows(path: path)
         #expect(appendedRows.map(\.rowIndex) == [0, 1, 2])
         #expect(try appendedRows.map {
-            try JSONDecoder().decode(CostUsageScanner.CodexUsageRow.self, from: $0.payload)
+            try CostUsageScanner.CodexUsageRow(payload: $0.payload)
         } == usage.codexRows)
 
         // Stable or growing offsets do not prove that the retained prefix is unchanged.
@@ -353,7 +374,7 @@ extension CostUsageStoreTests {
                 == usage.codexTokenSnapshots?.map(\.timestamp))
             let rewrittenRows = await store.fetchUsageRows(path: path)
             #expect(try rewrittenRows.map {
-                try JSONDecoder().decode(CostUsageScanner.CodexUsageRow.self, from: $0.payload)
+                try CostUsageScanner.CodexUsageRow(payload: $0.payload)
             } == usage.codexRows)
         }
 
@@ -371,7 +392,7 @@ extension CostUsageStoreTests {
         let replacedRows = await store.fetchUsageRows(path: path)
         #expect(replacedRows.map(\.rowIndex) == [0, 1])
         #expect(try replacedRows.map {
-            try JSONDecoder().decode(CostUsageScanner.CodexUsageRow.self, from: $0.payload)
+            try CostUsageScanner.CodexUsageRow(payload: $0.payload)
         } == usage.codexRows)
     }
 
@@ -956,6 +977,35 @@ extension CostUsageStoreTests {
 
 extension CostUsageStoreTests {
     private static let testedPredecessorParserHashes = [
+        "000d57e92ab78515",
+        "1365854c5b67ffb9",
+        "3c556c3058ee3a4d",
+        "51b6e86bcd8ce341",
+        "3feb38a3e8e73de7",
+        "8ddc35063ca79d1d",
+        "c79d9650918af0b8",
+        "9555b053616a03da",
+        "e7d635ac726c3ccd",
+        "50aa29fde120323d",
+        "1b9ccaf22ce7f6e0",
+        "687a4700cf3ac68f",
+        "8a193b3aa39bac52",
+        "8f0b529415c14241",
+        "c691a29608ce5462",
+        "43b2792388791835",
+        "8731babb9b71b705", // Compact identities are derived from the stored full text on read.
+        "2fc46f9d7e550265", // 0.88.1: packing Claude rows leaves the Codex ledger unchanged.
+        "d5968757e14c0c1c", // Reading new sessions first keeps existing requests, queues and reports.
+        "793ac719ff9f42b9", // Sharing the decoded price catalog leaves the ledger unchanged.
+        "0b6b97f655230b83", // Report projection changes preserve native rows and retained reports.
+        "7457803cf546683f", // Shared scanner accounting preserves native rows and retained reports.
+        "119fd7ab8773d0c9", // The main branch before ledger relocation used the same parsed rows.
+        "f3b3b3fcfc6a655f", // The original migration build differs only in scanner comments.
+        "fdcd97c9a8fb5f9d", // File identity and pricing path changes keep parsed rows and reports.
+        "75836f2d20628d25", // Missing-parent coverage preserves revision 16 native rows and retained reports.
+        "e64dded73fdd3d8f", // 0.87.0: proxy routing preserves parser output and retained report totals.
+        "08c0f6e34497a122", // Retain native history while revision 16 reparses bare usage.
+        "822b2792490a7205", // Missing-source scheduling preserves current rows and checkpoints.
         "8d78f6fd21825c2c", // Native Codex rows survive the xAI-only pricing change.
         "11344871927afaa0", // Retain native rows and checkpoints from the pre-merge Cursor pricing head.
         "4248b8b3f0f14d2d", // Protected-folder grouping leaves native token rows and checkpoints unchanged.
@@ -1113,7 +1163,41 @@ extension CostUsageStoreTests {
         let current = CostUsageStore(cacheRoot: fixture.root)
         let after = await current.readSnapshot()
         var expected = before
-        expected.metadata.previousReportPayload = nil
+        let retainedReportHashes = [
+            "000d57e92ab78515",
+            "1365854c5b67ffb9",
+            "3c556c3058ee3a4d",
+            "51b6e86bcd8ce341",
+            "3feb38a3e8e73de7",
+            "8ddc35063ca79d1d",
+            "c79d9650918af0b8",
+            "9555b053616a03da",
+            "e7d635ac726c3ccd",
+            "50aa29fde120323d",
+            "1b9ccaf22ce7f6e0",
+            "687a4700cf3ac68f",
+            "8a193b3aa39bac52",
+            "26e8ae5433c93adc",
+            "8f0b529415c14241",
+            "c691a29608ce5462",
+            "43b2792388791835",
+            "8731babb9b71b705",
+            "2fc46f9d7e550265",
+            "d5968757e14c0c1c",
+            "793ac719ff9f42b9",
+            "0b6b97f655230b83",
+            "7457803cf546683f",
+            "119fd7ab8773d0c9",
+            "f3b3b3fcfc6a655f",
+            "fdcd97c9a8fb5f9d",
+            "75836f2d20628d25",
+            "e64dded73fdd3d8f",
+            "822b2792490a7205",
+            "8d78f6fd21825c2c",
+        ]
+        if !retainedReportHashes.contains(predecessorHash) {
+            expected.metadata.previousReportPayload = nil
+        }
         #expect(after == expected)
         let legacy = try JSONDecoder().decode(
             CostUsageScanner.CodexBufferedFastLine.self, from: #require(after.bufferedLines.first).payload)
@@ -2326,7 +2410,11 @@ extension CostUsageStoreTests {
             rootMtimes: ["/root": 123],
             previousReportPayload: Data([2, 4, 6]),
             priorityTurnStatePayload: Data([1, 3, 5]),
-            projectMetadataVersion: 2)
+            projectMetadataVersion: 2,
+            scannedSources: CodexHistorySources(
+                window: .init(.init(since: Date(timeIntervalSince1970: 0), until: Date(timeIntervalSince1970: 1))),
+                sessionFiles: Data([7, 8]),
+                prices: "pricing-v1"))
     }
 }
 

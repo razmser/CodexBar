@@ -42,7 +42,6 @@ struct CLIUsageFetchSetup {
             format: format,
             includeCredits: format == .json || !values.flags.contains("noCredits"),
             sourceModeOverride: sourceMode,
-            antigravityPlanDebug: values.flags.contains("antigravityPlanDebug"),
             augmentDebug: values.flags.contains("augmentDebug"),
             webDebugDumpHTML: values.flags.contains("webDebugDumpHtml"),
             webTimeout: webTimeout,
@@ -56,7 +55,7 @@ struct CLIUsageFetchSetup {
             claudeFetcher: ClaudeUsageFetcher(browserDetection: browserDetection),
             browserDetection: browserDetection,
             providerRuntime: appAutoVerifier ? .app : .cli,
-            cardsLayout: cardsLayout)
+            cardLayout: cardsLayout ? (values.flags.contains("brief") ? .brief : .grid) : nil)
     }
 
     func tokenContext(config: CodexBarConfig, output: CLIOutputPreferences) -> TokenAccountCLIContext {

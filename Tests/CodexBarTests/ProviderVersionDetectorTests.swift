@@ -12,75 +12,119 @@ final class ProviderVersionDetectorTests: XCTestCase {
         let version = ProviderVersionDetector.run(
             path: "/bin/sh",
             args: ["-c", "printf 'gemini 1.2.3\\nextra\\n'"],
-            timeout: 1.0)
+            timeout: 1.0,
+            waitForExit: Self.waitForOutputAndExit)
 
         XCTAssertEqual(version, "gemini 1.2.3")
     }
 
-    func test_run_returnsNilAfterTimeout() {
-        let start = Date()
+    func test_run_alreadyExpiredDeadlineTerminatesCommand() {
         let version = ProviderVersionDetector.run(
-            path: "/bin/sh",
-            args: ["-c", "sleep 5"],
-            timeout: 0.1)
-        let duration = Date().timeIntervalSince(start)
+            path: "/usr/bin/python3",
+            args: ["-c", "import signal; signal.pause()"],
+            timeout: 0)
+        XCTAssertNil(version)
+    }
+
+    func test_run_returnsNilAfterTimeout() throws {
+        let pidFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-version-timeout-\(UUID().uuidString)")
+        defer {
+            if let text = try? String(contentsOf: pidFile, encoding: .utf8), let pid = pid_t(text) {
+                _ = kill(pid, SIGKILL)
+            }
+            try? FileManager.default.removeItem(at: pidFile)
+        }
+        let script = """
+        import os, signal, sys
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        with open(sys.argv[1], "w") as handle:
+            handle.write(str(os.getpid()))
+        print("ready", flush=True)
+        signal.pause()
+        """
+        var waits: [TimeInterval] = []
+        let version = ProviderVersionDetector.run(
+            path: "/usr/bin/python3",
+            args: ["-c", script, pidFile.path],
+            timeout: 0.1,
+            waitForExit: { semaphore, output, timeout in
+                waits.append(timeout)
+                if waits.count == 1 {
+                    // Readiness, not Python startup speed, selects the deadline path.
+                    while !output.currentSnapshot().contains(0x0A) {
+                        sched_yield()
+                    }
+                    return false
+                }
+                if waits.count == 2 { return false } // Exhaust the TERM grace; require SIGKILL.
+                semaphore.wait()
+                return true
+            })
 
         XCTAssertNil(version)
-        XCTAssertLessThan(duration, 2.0)
+        XCTAssertEqual(waits, [0.1, 0.5, 1.0])
+        let pid = try XCTUnwrap(pid_t(String(contentsOf: pidFile, encoding: .utf8)))
+        XCTAssertNotEqual(kill(pid, 0), 0, "The timed-out child must be reaped")
     }
 
     func test_run_returnsOutputWhenDetachedChildKeepsPipeOpen() throws {
-        let root = FileManager.default.temporaryDirectory
-            .appendingPathComponent("codexbar-version-drain-\(UUID().uuidString)", isDirectory: true)
-        let childPIDFile = root.appendingPathComponent("child.pid")
-        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
-        defer { try? FileManager.default.removeItem(at: root) }
+        let childPIDFile = FileManager.default.temporaryDirectory
+            .appendingPathComponent("codexbar-version-drain-\(UUID().uuidString)")
         defer {
-            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8),
-               let childPID = pid_t(text.trimmingCharacters(in: .whitespacesAndNewlines))
-            {
-                _ = kill(childPID, SIGKILL)
+            if let text = try? String(contentsOf: childPIDFile, encoding: .utf8), let pid = pid_t(text) {
+                _ = kill(pid, SIGKILL)
             }
+            try? FileManager.default.removeItem(at: childPIDFile)
         }
-
-        var environment = ProcessInfo.processInfo.environment
-        environment["CODEXBAR_TEST_CHILD_PID_FILE"] = childPIDFile.path
         let script = """
-        (trap '' HUP; sleep 5) &
-        child=$!
-        printf '%s' "$child" > "$CODEXBAR_TEST_CHILD_PID_FILE"
-        printf 'grok 1.2.3\\n'
+        import os, signal, sys
+        child = os.fork()
+        if child == 0:
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            signal.pause()
+            os._exit(0)
+        with open(sys.argv[1], "w") as handle:
+            handle.write(str(child))
+        print("grok 1.2.3", flush=True)
+        os._exit(0)
         """
-
-        let start = Date()
         let version = ProviderVersionDetector.run(
-            path: "/bin/sh",
-            args: ["-c", script],
+            path: "/usr/bin/python3",
+            args: ["-c", script, childPIDFile.path],
             timeout: 1.0,
-            environment: environment)
-        let duration = Date().timeIntervalSince(start)
+            waitForExit: Self.waitForOutputAndExit)
 
         XCTAssertEqual(version, "grok 1.2.3")
-        XCTAssertLessThan(duration, 2.0)
-        let childPID = try XCTUnwrap(
-            pid_t(String(contentsOf: childPIDFile, encoding: .utf8)
-                .trimmingCharacters(in: .whitespacesAndNewlines)))
+        let childPID = try XCTUnwrap(pid_t(String(contentsOf: childPIDFile, encoding: .utf8)))
         XCTAssertEqual(kill(childPID, 0), 0, "Descendant should still hold the inherited pipe open")
     }
 
-    override func setUp() {
-        super.setUp()
-        ProviderVersionDetector.resetHooksAndCache()
+    private static func waitForOutputAndExit(
+        _ semaphore: DispatchSemaphore,
+        _ output: ProcessPipeCapture,
+        _ timeout: TimeInterval) -> Bool
+    {
+        XCTAssertEqual(timeout, 1.0)
+        for _ in 0..<100 {
+            sched_yield()
+        }
+        semaphore.wait()
+        while !output.currentSnapshot().contains(0x0A), !output.reachedEOF {
+            sched_yield()
+        }
+        return true
     }
 
-    override func tearDown() {
-        ProviderVersionDetector.resetHooksAndCache()
-        super.tearDown()
+    override func invokeTest() {
+        ProviderVersionDetector.$claudeState.withValue(.init()) {
+            super.invokeTest()
+        }
     }
 
     private final class MockDetectorState {
         var callCount = 0
-        var runDelay: TimeInterval?
+        var beforeReturn: (() -> Void)?
         var runnerResult: TTYCommandRunner.Result? = .init(
             text: "claude-code 2.1.70",
             completion: .processExited(status: 0))
@@ -89,12 +133,10 @@ final class ProviderVersionDetectorTests: XCTestCase {
         func increment() -> TTYCommandRunner.Result? {
             self.lock.lock()
             self.callCount += 1
-            let delay = self.runDelay
+            let beforeReturn = self.beforeReturn
             let res = self.runnerResult
             self.lock.unlock()
-            if let delay {
-                Thread.sleep(forTimeInterval: delay)
-            }
+            beforeReturn?()
             return res
         }
 
@@ -105,100 +147,18 @@ final class ProviderVersionDetectorTests: XCTestCase {
         }
     }
 
-    func test_claudeVersion_cachesSuccessfulResult() {
+    func test_claudeVersion_fixtureDoesNotInterceptUnrelatedTask() async {
         let state = MockDetectorState()
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
-        let first = Self.userInitiatedClaudeVersion()
-        XCTAssertEqual(first, "claude-code 2.1.70")
-        XCTAssertEqual(state.callCount, 1)
-
-        let second = Self.userInitiatedClaudeVersion()
-        XCTAssertEqual(second, "claude-code 2.1.70")
-        XCTAssertEqual(state.callCount, 1)
-    }
-
-    func test_claudeVersion_commandEnvironmentDropsFetchCredentialsAndAddsProxy() {
-        let captured = LockedEnvironmentBox()
-        self.configureClaudeVersionHooks(state: MockDetectorState())
-        ProviderVersionDetector.runClaudeVersionHook = { _, environment in
-            captured.set(environment)
-            return .init(text: "claude-code 2.1.70", completion: .processExited(status: 0))
-        }
-        let fetchEnvironment = [
-            ClaudeOAuthCredentialsStore.environmentTokenKey: "selected-account-token",
-            ClaudeAdminAPISettingsReader.adminAPIKeyEnvironmentKey: "sk-ant-admin-test",
-            "CODEXBAR_TEST_FETCH_ONLY": "1",
-        ]
-        let proxy = ProviderProxySettings(url: "http://127.0.0.1:3128", providers: [.claude])
-
-        let version = ProviderProxySettings.$overrideForTesting.withValue(proxy) {
+        let version = await Task.detached {
             ProviderInteractionContext.$current.withValue(.userInitiated) {
-                ProviderVersionDetector.claudeVersion(environment: fetchEnvironment)
+                ProviderVersionDetector.claudeVersion(environment: ["CLAUDE_CLI_PATH": "/usr/bin/true"])
             }
-        }
+        }.value
 
-        XCTAssertEqual(version, "claude-code 2.1.70")
-        let environment = captured.value
-        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentTokenKey])
-        XCTAssertNil(environment[ClaudeAdminAPISettingsReader.adminAPIKeyEnvironmentKey])
-        XCTAssertNil(environment["CODEXBAR_TEST_FETCH_ONLY"])
-        XCTAssertEqual(environment["HTTPS_PROXY"], "http://127.0.0.1:3128")
-    }
-
-    func test_claudeVersionCommandEnvironment_scrubsInheritedCredentials() {
-        let environment = ProviderVersionDetector.claudeVersionCommandEnvironment(processEnvironment: [
-            ClaudeOAuthCredentialsStore.environmentTokenKey: "token",
-            ClaudeOAuthCredentialsStore.environmentScopesKey: "scopes",
-            ClaudeAdminAPISettingsReader.alternateAdminAPIKeyEnvironmentKey: "sk-ant-admin-test",
-            "PATH": "/usr/bin",
-        ])
-
-        XCTAssertEqual(environment["PATH"], "/usr/bin")
-        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentTokenKey])
-        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentScopesKey])
-        XCTAssertNil(environment[ClaudeAdminAPISettingsReader.alternateAdminAPIKeyEnvironmentKey])
-    }
-
-    func test_claudeVersion_productionPathProof() {
-        let state = MockDetectorState()
-        var size = 5000
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: size),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
-            state.increment()
-        }
-
-        let cold = Self.userInitiatedClaudeVersion()
-        let warm = Self.userInitiatedClaudeVersion()
-        size = 6000
-        let afterFingerprintChange = Self.userInitiatedClaudeVersion()
-
-        print(
-            "ProviderVersionDetector proof: cold=\(cold ?? "nil") "
-                + "warm=\(warm ?? "nil") "
-                + "afterFingerprintChange=\(afterFingerprintChange ?? "nil") "
-                + "productionProbeCount=\(state.callCount)")
-        XCTAssertEqual(cold, "claude-code 2.1.70")
-        XCTAssertEqual(warm, "claude-code 2.1.70")
-        XCTAssertEqual(afterFingerprintChange, "claude-code 2.1.70")
-        XCTAssertEqual(state.callCount, 2)
+        XCTAssertNil(version)
+        XCTAssertEqual(state.callCount, 0)
     }
 
     func test_claudeVersion_backgroundColdDetectionSkipsChildAndUsesFallback() async {
@@ -297,54 +257,87 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 1)
     }
 
-    func test_claudeVersion_realExecutableProof() throws {
-        guard ProcessInfo.processInfo.environment["LIVE_CLAUDE_TTY"] == "1" else {
-            throw XCTSkip("Set LIVE_CLAUDE_TTY=1 to probe the installed Claude executable")
-        }
-        guard let path = TTYCommandRunner.which("claude") else {
-            throw XCTSkip("claude executable is not installed in PATH")
-        }
+    func test_claudeVersion_matchesDirectExecutableOutput() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let executable = root.appendingPathComponent("claude")
+        try FakeExecutable.install(#"[ "$1" = "--version" ] && echo 'claude-code 2.1.70'"#, at: executable)
+        ProviderVersionDetector.claudeState.whichHook = { _ in executable.path }
 
-        let direct = try XCTUnwrap(ProviderVersionDetector.run(path: path, args: ["--version"]))
+        let direct = try XCTUnwrap(ProviderVersionDetector.run(path: executable.path, args: ["--version"]))
         let cold = try XCTUnwrap(Self.userInitiatedClaudeVersion())
         let warm = try XCTUnwrap(Self.userInitiatedClaudeVersion())
-
-        print(
-            "Claude real executable proof: path=\(URL(fileURLWithPath: path).lastPathComponent) "
-                + "direct=\(direct) cold=\(cold) warm=\(warm)")
         XCTAssertEqual(cold, direct)
         XCTAssertEqual(warm, direct)
     }
 
+    func test_claudeVersion_commandDropsFetchCredentialsAndAddsProxy() throws {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: root) }
+        let binary = root.appendingPathComponent("claude")
+        let token = ClaudeOAuthCredentialsStore.environmentTokenKey
+        let report = #"echo "token=[$\#(token)] fetch=[$CODEXBAR_TEST_FETCH_ONLY] proxy=[$HTTPS_PROXY]""#
+        try FakeExecutable.install(report, at: binary)
+        ProviderVersionDetector.claudeState.whichHook = { _ in binary.path }
+        let proxy = ProviderProxySettings(url: "http://127.0.0.1:3128", providers: [.claude])
+
+        let version = ProviderProxySettings.$overrideForTesting.withValue(proxy) {
+            ProviderInteractionContext.$current.withValue(.userInitiated) {
+                ProviderVersionDetector.claudeVersion(environment: [
+                    token: "selected-account-token", "CODEXBAR_TEST_FETCH_ONLY": "1",
+                ])
+            }
+        }
+
+        XCTAssertEqual(version, "token=[] fetch=[] proxy=[http://127.0.0.1:3128]")
+    }
+
+    func test_claudeVersionCommandEnvironment_scrubsInheritedCredentials() {
+        let environment = ProviderVersionDetector.claudeVersionCommandEnvironment(processEnvironment: [
+            ClaudeOAuthCredentialsStore.environmentTokenKey: "token",
+            ClaudeOAuthCredentialsStore.environmentScopesKey: "scopes",
+            ClaudeAdminAPISettingsReader.alternateAdminAPIKeyEnvironmentKey: "sk-ant-admin-test",
+            "PATH": "/usr/bin",
+        ])
+
+        XCTAssertEqual(environment["PATH"], "/usr/bin")
+        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentTokenKey])
+        XCTAssertNil(environment[ClaudeOAuthCredentialsStore.environmentScopesKey])
+        XCTAssertNil(environment[ClaudeAdminAPISettingsReader.alternateAdminAPIKeyEnvironmentKey])
+    }
+
     func test_claudeVersion_coalescesConcurrentProbes() {
         let state = MockDetectorState()
-        state.runDelay = 0.1
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
-            state.increment()
-        }
-
+        let release = DispatchSemaphore(value: 0)
         let totalThreads = 20
+        let lock = NSLock()
+        var waiting = 0
+        state.beforeReturn = { release.wait() }
+        ProviderVersionDetector.claudeState.pendingDetectionWaitHook = {
+            lock.lock()
+            waiting += 1
+            if waiting == totalThreads - 1 { release.signal() }
+            lock.unlock()
+        }
+        self.configureClaudeVersionHooks(state: state)
+
         let semaphore = DispatchSemaphore(value: 0)
 
+        let detectorState = ProviderVersionDetector.claudeState
         for _ in 0..<totalThreads {
-            DispatchQueue.global().async {
-                let res = Self.userInitiatedClaudeVersion()
-                XCTAssertEqual(res, "claude-code 2.1.70")
-                semaphore.signal()
+            Thread.detachNewThread {
+                ProviderVersionDetector.$claudeState.withValue(detectorState) {
+                    let res = Self.userInitiatedClaudeVersion()
+                    XCTAssertEqual(res, "claude-code 2.1.70")
+                    semaphore.signal()
+                }
             }
         }
 
         for _ in 0..<totalThreads {
-            let result = semaphore.wait(timeout: .now() + 2.0)
-            XCTAssertEqual(result, .success, "Concurrent call timed out")
+            semaphore.wait()
         }
 
         XCTAssertEqual(state.callCount, 1)
@@ -353,15 +346,15 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_invalidatesOnModificationDateChange() {
         let state = MockDetectorState()
         var modDate = Date(timeIntervalSince1970: 1000)
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
+        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
+        ProviderVersionDetector.claudeState.attributesHook = { _ in
             [
                 .modificationDate: modDate,
                 .size: NSNumber(value: 5000),
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
+        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
             state.increment()
         }
 
@@ -381,17 +374,20 @@ final class ProviderVersionDetectorTests: XCTestCase {
         var path = "/mock/bin/claude"
         var size = 5000
         var inode = 99
-        ProviderVersionDetector.whichHook = { _ in path }
-        ProviderVersionDetector.attributesHook = { _ in
+        ProviderVersionDetector.claudeState.whichHook = { _ in path }
+        ProviderVersionDetector.claudeState.attributesHook = { _ in
             [
                 .modificationDate: Date(timeIntervalSince1970: 1000),
                 .size: NSNumber(value: size),
                 .systemFileNumber: NSNumber(value: inode),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
+        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in
             state.increment()
         }
+
+        XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
+        XCTAssertEqual(state.callCount, 1)
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -412,17 +408,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_doesNotCacheFailurePermanently() {
         let state = MockDetectorState()
         state.runnerResult = nil
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -442,17 +428,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_doesNotCacheEmptyOutput() {
         let state = MockDetectorState()
         state.setResult(text: "  ")
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -466,15 +442,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
         state.setResult(
             text: "claude-code 2.1.70 failed to load",
             completion: .processExited(status: 1))
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -489,15 +457,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_doesNotCacheDeadlineOutput() {
         let state = MockDetectorState()
         state.setResult(text: "claude-code 2.1.70", completion: .deadlineExceeded)
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertNil(Self.userInitiatedClaudeVersion())
         XCTAssertEqual(state.callCount, 1)
@@ -510,16 +470,8 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_refreshesStableWrapperAfterTTL() {
         let state = MockDetectorState()
         var now = Date(timeIntervalSince1970: 10000)
-        ProviderVersionDetector.nowHook = { now }
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
+        ProviderVersionDetector.claudeState.nowHook = { now }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -537,16 +489,8 @@ final class ProviderVersionDetectorTests: XCTestCase {
     func test_claudeVersion_refreshesAfterClockRollback() {
         let state = MockDetectorState()
         var now = Date(timeIntervalSince1970: 10000)
-        ProviderVersionDetector.nowHook = { now }
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
+        ProviderVersionDetector.claudeState.nowHook = { now }
+        self.configureClaudeVersionHooks(state: state)
 
         XCTAssertEqual(Self.userInitiatedClaudeVersion(), "claude-code 2.1.70")
         XCTAssertEqual(state.callCount, 1)
@@ -559,17 +503,7 @@ final class ProviderVersionDetectorTests: XCTestCase {
 
     func test_claudeVersion_benchmark1000SequentialCalls() {
         let state = MockDetectorState()
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
-            [
-                .modificationDate: Date(timeIntervalSince1970: 1000),
-                .size: NSNumber(value: 5000),
-                .systemFileNumber: NSNumber(value: 99),
-            ]
-        }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in
-            state.increment()
-        }
+        self.configureClaudeVersionHooks(state: state)
 
         for _ in 0..<1000 {
             _ = Self.userInitiatedClaudeVersion()
@@ -578,16 +512,37 @@ final class ProviderVersionDetectorTests: XCTestCase {
         XCTAssertEqual(state.callCount, 1)
     }
 
+    func test_mistralVibeVersion_usesPathThenLocalBinAndRejectsUnrelatedOutput() throws {
+        let home = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: home) }
+        let bin = home.appendingPathComponent(".local/bin")
+        try FileManager.default.createDirectory(at: bin, withIntermediateDirectories: true)
+        func detect() -> String? {
+            ProviderVersionDetector.mistralVibeVersion(path: home.path, home: home.path)
+        }
+        XCTAssertNil(detect())
+        try FakeExecutable.install(
+            #"[ "$1" = "--version" ] && echo 'vibe 3.2.7'"#,
+            at: bin.appendingPathComponent("vibe"))
+        XCTAssertEqual(detect(), "vibe 3.2.7")
+        let first = home.appendingPathComponent("vibe")
+        try FakeExecutable.install("echo 'vibe 3.2.8'", at: first)
+        XCTAssertEqual(detect(), "vibe 3.2.8")
+        try FileManager.default.removeItem(at: first)
+        try FakeExecutable.install("echo 'other tool 3.2.7'", at: first)
+        XCTAssertNil(detect())
+    }
+
     private func configureClaudeVersionHooks(state: MockDetectorState) {
-        ProviderVersionDetector.whichHook = { _ in "/mock/bin/claude" }
-        ProviderVersionDetector.attributesHook = { _ in
+        ProviderVersionDetector.claudeState.whichHook = { _ in "/mock/bin/claude" }
+        ProviderVersionDetector.claudeState.attributesHook = { _ in
             [
                 .modificationDate: Date(timeIntervalSince1970: 1000),
                 .size: NSNumber(value: 5000),
                 .systemFileNumber: NSNumber(value: 99),
             ]
         }
-        ProviderVersionDetector.runClaudeVersionHook = { _, _ in state.increment() }
+        ProviderVersionDetector.claudeState.runClaudeVersionHook = { _ in state.increment() }
     }
 
     private static func userInitiatedClaudeVersion() -> String? {
@@ -607,18 +562,5 @@ final class ProviderVersionDetectorTests: XCTestCase {
         try Data(#"{"oauthAccount":{"accountUuid":"\#(accountID)"}}"#.utf8)
             .write(to: configURL, options: .atomic)
         return (root: root, environment: ["CLAUDE_CONFIG_DIR": root.path])
-    }
-}
-
-private final class LockedEnvironmentBox: @unchecked Sendable {
-    private let lock = NSLock()
-    private var environment: [String: String] = [:]
-
-    var value: [String: String] {
-        self.lock.withLock { self.environment }
-    }
-
-    func set(_ environment: [String: String]) {
-        self.lock.withLock { self.environment = environment }
     }
 }

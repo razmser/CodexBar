@@ -17,11 +17,15 @@ struct CostUsageClaudeReportWireTests {
     }
 
     @Test(arguments: [0, 1, 4096])
-    func `memo bytes and decoded values match the whole-array envelope`(count: Int) throws {
+    func `small memo bytes and decoded values match the whole-array envelope`(count: Int) throws {
         let fixture = try Fixture(count: count)
         defer { fixture.cleanup() }
         let expected = try fixture.encoded()
-        fixture.store()
+        let work = CostUsageScanner.ClaudeScanWorkRecorder()
+        CostUsageScanner.withClaudeScanWorkRecorderForTesting(work) {
+            fixture.store()
+        }
+        #expect(work.snapshot().largestQuotaEncodingBatch == min(count, 4096))
         let manifest = try #require(JSONSerialization
             .jsonObject(with: Data(contentsOf: fixture.memoURL)) as? [String: Any])
         let encoded = try #require(manifest["header"] as? String)
@@ -133,6 +137,30 @@ struct CostUsageClaudeReportWireTests {
     }
 
     @Test
+    func `large persisted reports reopen without decoding one JSON object per quota event`() throws {
+        let fixture = try Fixture(count: 12000)
+        defer { fixture.cleanup() }
+        try fixture.encoded().write(to: fixture.memoURL, options: .atomic)
+        let legacy = try #require(fixture.load())
+        fixture.store(report: legacy.report)
+        CostUsageClaudeFragments.shared.evict(at: fixture.memoURL)
+        let counter = WireCounter()
+        let observer: @Sendable (Int) -> Void = { counter.record($0) }
+        let reopened = try CostUsageClaudeReportMemo.$observeWireEntriesForTesting.withValue(observer) {
+            try #require(fixture.load())
+        }
+        #expect(reopened.report.quotaSlices == legacy.report.quotaSlices)
+        #expect(counter.snapshot()[0] == 0)
+
+        var envelope = try claudeMemoObjectForTesting(at: fixture.memoURL)
+        var packed = try #require(envelope["quotaSlices"] as? [String: Any])
+        packed["checksum"] = Data(repeating: 0, count: 32).base64EncodedString()
+        envelope["quotaSlices"] = packed
+        try JSONSerialization.data(withJSONObject: envelope).write(to: fixture.memoURL, options: .atomic)
+        #expect(fixture.load() == nil)
+    }
+
+    @Test
     func `wire conversion materializes at most one entry at a time`() throws {
         let fixture = try Fixture(count: 4096)
         defer { fixture.cleanup() }
@@ -227,8 +255,13 @@ struct CostUsageClaudeReportWireTests {
             let metadataBytes = try Data(contentsOf: memoURL.appendingPathExtension("metadata")).count
             print("[claude-memo-metadata] context=\(context) fingerprintBytes=\(fingerprintBytes) " +
                 "manifestBytes=\(metadataBytes)")
-            #expect(fingerprintBytes < bytes.count / 10)
-            #expect(metadataBytes < bytes.count / 10)
+            if context == .regular {
+                #expect(fingerprintBytes < bytes.count / 10)
+                #expect(metadataBytes < bytes.count / 10)
+            } else {
+                // 24,000 events add nothing to a report that never reads them.
+                #expect(bytes.count < 16 * 1024)
+            }
             #expect(CostUsageClaudeFragments.shared.retainedDecodedHeaderCountForTesting == index + 1)
             try append(fixture.event(index: 24001 + index))
             let changed = try fixture.load(context: context, cycle: 4, includeBreakdowns: true)

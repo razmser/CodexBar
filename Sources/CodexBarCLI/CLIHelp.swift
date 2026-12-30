@@ -18,6 +18,19 @@ extension CodexBarCLI {
         """
     }
 
+    static func pluginSecretHelp(version: String) -> String {
+        """
+        CodexBar \(version)
+        Usage:
+          codexbar plugin secret set <plugin> <key> [--json] < secret-file
+          codexbar plugin secret unset <plugin> <key> [--json]
+
+        Values come only from piped stdin and are never printed. Keys must be declared secure
+        settings of an installed user plugin. A concurrent config change fails with
+        "config changed, retry"; reload and retry instead of overwriting another writer.
+        """
+    }
+
     static func pluginsHelp(version: String) -> String {
         """
         CodexBar \(version)
@@ -43,7 +56,7 @@ extension CodexBarCLI {
                         [--provider \(ProviderHelp.list)]
                         [--account <label>] [--account-index <index>] [--all-accounts]
                         [--no-credits] [--no-color] [--status] [--source <auto|web|cli|oauth|api|statusline>]
-                        [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
+                        [--web-timeout <seconds>] [--web-debug-dump-html] [--augment-debug]
                         [--brief]
 
         Description:
@@ -85,7 +98,7 @@ extension CodexBarCLI {
                        [--provider \(ProviderHelp.list)]
                        [--account <label>] [--account-index <index>] [--all-accounts]
                        [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api|statusline>]
-                       [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
+                       [--web-timeout <seconds>] [--web-debug-dump-html] [--augment-debug]
 
         Description:
           Print usage from enabled providers as text (default), JSON, or TOON. Honors your in-app toggles.
@@ -140,10 +153,11 @@ extension CodexBarCLI {
 
         Description:
           Print local token cost usage from Claude/Codex native logs plus supported pi and OMP sessions.
-          Antigravity token history is read locally, with API-price estimates for known models; Muse Code remains
-          token-only.
+          Use --refresh to include compressed Codex sessions. Add --period all for the full history.
+          Grok estimates API costs from local Grok CLI token counts at public rates.
+          Antigravity and Muse Code read local token history and estimate spend for models with known rates.
           Local readers need no web or provider CLI access; Cursor uses its authenticated dashboard API.
-          Use --refresh to bypass cached scan results.
+          Use --refresh to check the logs again, even right after another scan.
           Use --breakdown with Claude text output to show daily and model details.
           Experimental: use --provider-native-only to exclude pi and OMP session mirrors.
           Use --provider codex --remote <host> for separate local and SSH-host summaries.
@@ -165,6 +179,7 @@ extension CodexBarCLI {
           codexbar cost --provider pi --group-by session
           codexbar cost --provider claude --format json --pretty
           codexbar cost --provider antigravity --format json
+          codexbar cost --provider grok --days 30
           codexbar cost --provider muse --format json
           codexbar cost --provider codex --remote build-host --format json
           codexbar cost --provider codex --identified-only --format json --remote build-a --remote build-b
@@ -199,7 +214,7 @@ extension CodexBarCLI {
         CodexBar \(version)
 
         Usage:
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--no-cost] [--all-accounts]
                              [--identity <redacted|full>]
                              [--json-output] [--log-level <trace|verbose|debug|info|warning|error|critical>]
                              [-v|--verbose]
@@ -209,6 +224,8 @@ extension CodexBarCLI {
           in stable order and keeps provider failures as row-level errors without
           dropping healthy rows. Account identity defaults to full emails;
           --identity redacted hides email local parts.
+          --all-accounts fetches visible Codex profiles and configured token accounts.
+          Expanded snapshots hide identity and use numbered labels unless --identity is set.
           Stdout contains only the JSON document; diagnostics are written to stderr.
           --timeout accepts 0...86400 seconds and defaults to 30; 0 disables the deadline.
           --no-cost: \(UsageFormatter.localized("Skip cost refresh")).
@@ -226,6 +243,7 @@ extension CodexBarCLI {
         Examples:
           codexbar dashboard
           codexbar dashboard --pretty
+          codexbar dashboard --all-accounts --no-cost
           codexbar dashboard --timeout 60
           codexbar dashboard --output /var/www/dashboard/snapshot.json
         """
@@ -379,7 +397,9 @@ extension CodexBarCLI {
 
         Description:
           Clear cached data. Use --cookies to clear browser cookie caches (stored in Keychain),
-          --cost to clear cost usage scan caches, or --all for both.
+          --cost to clear cost caches and stored usage history, or --all for both.
+          Only readable Codex sessions can be reindexed, including compressed rollouts.
+          For linked databases, clearing removes the link and leaves external targets in place.
           Optionally specify --provider with --cookies to clear cookies for a single provider only.
 
         Examples:
@@ -526,7 +546,7 @@ extension CodexBarCLI {
                   [--provider \(ProviderHelp.list)]
                   [--account <label>] [--account-index <index>] [--all-accounts]
                   [--no-credits] [--no-color] [--pretty] [--status] [--source <auto|web|cli|oauth|api|statusline>]
-                  [--web-timeout <seconds>] [--web-debug-dump-html] [--antigravity-plan-debug] [--augment-debug]
+                  [--web-timeout <seconds>] [--web-debug-dump-html] [--augment-debug]
           codexbar cards [--provider \(ProviderHelp.list)] [--brief] [--no-color] [--status]
           codexbar cost [--format text|json]
                        [--json]
@@ -539,7 +559,7 @@ extension CodexBarCLI {
           codexbar sessions [--json|--json-v2] [--pretty]
           codexbar sessions focus <id>
           codexbar codex-accounts <list|promote> [--json] [--pretty]
-          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>]
+          codexbar dashboard [--pretty] [--timeout <seconds>] [--output <path>] [--all-accounts] [--no-cost]
           codexbar serve [--host <host>] [--port <port>] [--refresh-interval <seconds>]
                        [--request-timeout <seconds>]
                        [--dashboard-token <token>] [--allow-plain-http]
@@ -561,6 +581,7 @@ extension CodexBarCLI {
           codexbar hooks <list|enable|disable> [--format text|json] [--pretty]
           codexbar hooks test <event> --provider <name>
           codexbar plugins <list|fetch <id>> [--json] [--pretty]
+          codexbar plugin secret <set|unset> <plugin> <key> [--json]
           codexbar cache clear <--cookies|--cost|--all> [--provider <name>]
           codexbar cookie refresh <--provider <name>|--all> [--allow-keychain-prompt]
           codexbar diagnose --provider <name|all> --format json [--redact] [--output <path>] [--pretty]

@@ -18,6 +18,9 @@ configuration; they do not change authentication, workspace names, or the system
 **Hide personal info** also hides custom account names in menus and account settings. Turn it off to rename an account. Names set before a saved account’s
 workspace is known survive reauthentication. Renaming does not invalidate usage fetches or cached usage.
 
+With **OAuth API** selected and **Merge Icons** off, [choose up to four accounts](codex-account-icons.md)
+in **Settings → Providers → Codex** to compare weekly usage side by side without changing the active login.
+
 Enable **Settings → Menu Bar → Show all accounts in Overview** to include this provider’s cached account
 cards in Overview. The existing account source and provider selection remain unchanged; see
 [Overview account rows](configuration.md#menu-bar-controls).
@@ -55,11 +58,15 @@ Usage source picker:
 - OAuth availability and usage reads retry a missing, unreadable, or partially published credential file twice,
   50 milliseconds apart. Usage also rereads a native token due for renewal before reporting that it needs refresh.
   A successful retry retains the selected workspace; unchanged stale credentials still require their owner's renewal.
-- CodexBar never publishes refreshed native tokens into `auth.json`; when native credentials are stale,
+- Native profiles can omit the refresh token or leave it empty for read-only usage and account discovery.
+  The usual freshness checks apply. If the access token expires or the service rejects it, sign in again
+  with the app that supplied it or run `codex login` in the same home. Auto and OAuth skip CLI recovery
+  for these profiles. CodexBar cannot save or promote them to replace native authentication.
+- CodexBar never publishes refreshed native tokens into `auth.json`. For stale profiles with a refresh token,
   the explicit OAuth path delegates recovery to the Codex CLI, which owns that file. If the CLI is unavailable,
   the OAuth error is surfaced instead of mutating the shared file.
 - Calls `GET https://chatgpt.com/backend-api/wham/usage` (default) with `Authorization: Bearer <token>`.
-- A `chatgpt_base_url` setting in `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) overrides the usage endpoint. Lines beginning with `#`, including indented comments, are ignored; a commented override cannot shadow an active setting later in the file. Trailing inline comments remain supported.
+- A `chatgpt_base_url` setting in `$CODEX_HOME/config.toml` (default `~/.codex/config.toml`) overrides the usage endpoint. Only the root setting counts; values inside tables such as `[profiles.<name>]` are ignored. Lines beginning with `#`, including indented comments, are ignored; a commented override cannot shadow an active setting later in the file. Trailing inline comments remain supported.
 - The app reads reset-credit inventory once per refresh with a best-effort
   `GET https://chatgpt.com/backend-api/wham/rate-limit-reset-credits` using the same account-scoped OAuth context;
   the CLI requests it only when optional credits are included.
@@ -147,6 +154,9 @@ Usage source picker:
   without changing the followed account or promoting credentials to System. The provider header keeps its existing
   account-scoped refresh, including credits and OpenAI web extras. Zero or one account, and ambient PAT mode, keep
   the single-account presentation. Local token/cost usage appears once, with its current-profile or **This Mac** scope.
+- When Overview is available and includes Codex with all accounts, its **Refresh** action and the **Refresh when the menu
+  opens** setting visit every visible Codex account in the same batches, independently of the account-tab layout.
+  The followed account stays unchanged. Periodic refresh, ordinary retries, and provider-header refresh keep their scope.
 - Reusing OpenCode OAuth enables remote account quota, not OpenCode session token/cost ingestion. See
   [OpenCode with Codex or OpenAI](opencode.md#using-opencode-with-codex-or-openai) for the current history boundary.
 
@@ -343,6 +353,7 @@ and stable account numbers distinguish rows while usable workspace labels remain
 4) Last imported browser cookie email (cached).
 
 ## Credits
+- With optional credits enabled, **Monthly credits** shows the current account's credits used this month and **No cap** when OAuth or the web dashboard reports usage without an active monthly limit. This amount has no gauge or percentage and stays separate from prepaid balances and local log cost estimates.
 - Monthly caps with a reported reset show a daily target using the remaining allowance and local calendar days. The target follows pace visibility; prepaid balances without a monthly cap do not get a target.
 - Background credits refreshes coalesce for the same account. Cancelling and replacing a refresh keeps the replacement tracked until it finishes; retired credits and history-backfill tasks cannot clear newer work.
 - Web dashboard fills credits only when OAuth/CLI do not provide them. Account-matched extra usage reconciles monthly caps and purchased balances separately; the optional credits setting controls visibility.
@@ -354,6 +365,13 @@ and stable account numbers distinguish rows while usable workspace labels remain
 - CLI RPC: `account/rateLimits/read` → credits balance.
 
 ## Cost usage (local log scan)
+
+Bare `codex exec`/headless usage records keep cached tokens inside input totals, matching ordinary `token_count`
+records: 120 input, 20 cached, and 30 output count as 150 tokens, with 100 input tokens charged at the uncached
+rate. Their day follows the report’s selected calendar. Existing source files reparse through the normal scan
+budget after upgrade. Old-revision history whose source is already missing stays cached within unchanged roots.
+Partial recounts replace cached rows incrementally and follow normal deletion cleanup if their source disappears.
+Unavailable old-revision sources receive readability checks during report loading so returning files can be reparsed.
 
 Usage & Spend can show a [prompt-cache counterfactual](cost-reporting-periods.md#prompt-cache-counterfactual) from priced native requests, separately from ordinary spend and subscription charges.
 
@@ -380,22 +398,43 @@ Managed and profile homes retain their separate history scopes; a home already r
 is not added again as a local source. This does not read the CLI's keyring credentials.
 
 Each Codex home keeps its scan progress, discovery, coverage, and daily totals in the existing shared SQLite store.
+Catch-up passes reuse validated decoded rows after saves, avoiding repeated full-history reads. External writes
+invalidate this state. The Linux server releases idle decoded rows during heap maintenance while preserving active
+scan receipts; the next scan reloads from SQLite.
+Cost reports read the saved requests one session at a time and keep only their sums by day, model and hour. The menu
+also keeps the time and cost of single requests to compare quota windows; `codexbar cost` and `codexbar serve` do not.
+The store also remembers which session files, days, prices and parser version its last scan read. If the files, prices
+and parser are still the same and the days include the requested ones, an update, a launch or a CLI run, also with
+`--refresh`, only reads the store and does not scan.
+
 If the cache directory is deleted during a scan, the failed save is rolled back and the next access recreates the store without restarting CodexBar.
 Switching homes does not reset another home's completed history or pending work, and retention only prunes the
 selected home's rows. Existing singleton state is migrated in place to its recorded home (or the default home when
 no root was recorded), retaining file IDs and history without creating per-home database copies.
 Existing OpenCode rows keep the shared writer's scope even when the last native scan used a custom home.
 
-When Codex replaces a previously scanned `X.jsonl` with its sibling `X.jsonl.zst`, CodexBar retains the
-cached usage and coverage for that logical rollout in either `sessions/` or `archived_sessions/`. If both
-forms exist, the plain file wins and its usage is counted once. CodexBar never reads or decompresses
-`.zst` files and does not create a decompressed transcript mirror.
+CodexBar reads `rollout-*.jsonl.zst` sessions in the selected history window, including archives it has
+never seen as plain files. Archive selection uses the date partition and rollout filename. Widen the
+window to include the start of an older session that resumed later, or use the all-history command below.
+Discovery includes one day on either side for time zone differences. The first app pass only schedules
+archives. Background catch-up streams them newest first, reserving time for archives even when a live
+session keeps growing. Completed files survive a restart. A home change or memory pressure releases the
+one paused decoder. The next pass restarts that frame. Each verified frame keeps every recorded day,
+so widening a report does not require a second decompression.
 
-Only usage already parsed while the rollout was plain can be retained. Archives that CodexBar never
-saw as plain files are not counted or backfilled. Retained archived estimates survive parser updates,
-forced rescans, lookback changes, storage-budget enforcement, and switching Codex homes; they keep their
-saved accounting because they can no longer be reparsed. Normal date-retention operations can still expire
-these rows, and removing the archive removes its retained contribution. Clearing the cost cache loses this history.
+The plain and compressed versions share one `.jsonl` ledger path. The plain file wins while both exist.
+When Codex compresses a fully indexed session, CodexBar keeps the existing rows without opening the
+archive. Unseen, empty or partially indexed sessions are eligible for backfill. Once indexed,
+an archive is treated as immutable. Replacing it at the same path leaves the saved usage in place until
+its ledger rows expire or are cleared. Removing the archive can remove its contribution.
+
+The built-in Zstandard reader streams one frame at a time into the native JSONL parser. It writes no
+decompressed files. A truncated, corrupt or foreign frame or a window above 8 MiB contributes no new usage.
+Any prefix previously indexed from the plain file stays visible until a valid frame replaces it. CodexBar
+remembers an unreadable archive until its size or modification time changes. The CLI only reads new
+archives on an explicit `--refresh`. Run
+`codexbar cost --provider codex --provider-native-only --period all --refresh --json` for an uninterrupted
+all-history scan. Large histories can take several minutes. You can cancel with Control-C.
 
 The static musl Linux CLI reserves an 8 MiB thread stack so scanning non-empty Codex session logs
 does not exhaust musl's smaller default stack. The scanner and cache format stay shared with glibc and macOS.
@@ -432,10 +471,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     cache when available, then the bundled `CostUsagePricing` rates.
 - Source files:
   - Native Codex logs:
-    - `~/.codex/sessions/YYYY/MM/DD/*.jsonl`
-    - `~/.codex/archived_sessions/*.jsonl` (flat; date inferred from filename when present)
+    - `~/.codex/sessions/YYYY/MM/DD/*.jsonl` and `rollout-*.jsonl.zst`
+    - `~/.codex/archived_sessions/*.jsonl` and `rollout-*.jsonl.zst` (flat; date inferred from filename when present)
     - Or `$CODEX_HOME/sessions/...` + `$CODEX_HOME/archived_sessions/...` if `CODEX_HOME` is set.
-    - `sessions` and `archived_sessions` may each be symlinked to another directory or disk, including flat and legacy nested logs. The archive sibling is selected from the configured home before resolving either link; nested directory links are not recursively followed. Existing incomplete linked-root inventories are rediscovered without clearing saved history.
+    - `sessions` and `archived_sessions` may each be symlinked to another directory or disk, including flat and legacy nested logs. The archive sibling is selected from the configured home before resolving either link; nested directory links are not recursively followed. Links to single session files count as part of the folder that contains them. Existing incomplete linked-root inventories are rediscovered without clearing saved history.
   - Supported pi-compatible sessions:
     - `~/.pi/agent/sessions/**/*.jsonl`
     - `~/.omp/agent/sessions/**/*.jsonl`
@@ -444,6 +483,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     rates applicable before or after August 21, 2026; see [model pricing](model-pricing.md).
   - Codex reserve telemetry uses the bundled GPT-5.6 Luna list-price estimate, including existing cached token rows.
     This estimates API-equivalent cost; it is not a charge for using a subscription reserve allowance.
+  - [GPT-6.3 Astra](https://developers.openai.com/api/docs/models/gpt-6.3-astra) uses the same Standard
+    rates as GPT-6.2 Astra: $8 input, $0.40 cached input, $10 cache writes (30 minutes), and $40 output per
+    million tokens. Above 272K input tokens those rates are $16, $0.80, $20, and $60 for the whole request.
+    Fast costs twice Standard at either length. GPT-6.3 Astra does not support Ultrafast or Pro mode.
   - Bundled `gpt-6-astra` pricing covers input, cache reads/writes, output, and the full-request long-context
     threshold above 272K input tokens. Astra Fast pricing is twice the applicable Standard rates when
     existing priority-request evidence selects that mode. Stored token rows are repriced without a history rebuild.
@@ -508,8 +551,26 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   - Native conversation rows reuse the corrected cached per-file totals and existing pricing tables. They are hidden
     when pi-compatible usage joins the aggregate because the native-only rows would not reconcile with the merged total.
 - Cache:
-  - Native session store: `~/Library/Caches/CodexBar/cost-usage/cost-usage.sqlite`
-  - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v9.json`
+  - On macOS, the native session database lives at
+    `~/Library/Application Support/CodexBar/cost-usage/cost-usage.sqlite`. Migration Assistant can
+    skip Caches. Keeping the ledger avoids decoding the archives again. Quit older app and CLI
+    versions before first opening the update. Writes in progress can fail when the old files are removed.
+    On first open, CodexBar snapshots any database in `~/Library/Caches/CodexBar/cost-usage/`,
+    including committed WAL writes. Once the snapshot is in Application Support, CodexBar removes
+    the old database and its `-wal` and `-shm` files. If the old database is a symbolic link, CodexBar
+    imports its target and removes only the link. Reconnect an unavailable target to retry the import
+    on the next open. If a directory occupies the new database path, CodexBar leaves it and the
+    old ledger intact. Move the directory aside to retry the import on the next open.
+    The app and CLI clear both locations when you explicitly clear cost history.
+    Clearing removes database links and leaves targets outside these directories in place.
+    Other platforms and custom cache roots keep their existing paths.
+  - Before migrating to another Mac, enable cost tracking in the updated
+    app, refresh usage and open Usage & Spend for each account you want to keep. Each database
+    migrates on first access. Wait for indexing to finish and verify the totals before quitting.
+    Transfer Application Support and the session directories together before starting CodexBar on
+    the destination. Keep the same Codex home paths, account scopes and cost reporting time zone.
+    An upgrade on the destination alone cannot recover a missing source database.
+  - pi-compatible session cache: `~/Library/Caches/CodexBar/cost-usage/pi-sessions-v11.json`
     is replaced atomically on macOS and Linux, retaining complete cached scan state across refreshes.
     Version 8 rebuilds once from transcripts to establish source scope and completeness. Enabling the standalone
     [Pi provider](pi.md) keeps Codex history native-only in combined views and completed catch-up publication.
@@ -521,29 +582,36 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Fresh and cached fetches use progress metadata to recognize retained reports during catch-up, skipping
     detail-row decoding that would be discarded. Reports without a matching retained result still load exact details.
     During historical catch-up, a validated reporting window can publish once its discovery, parser, materialization,
-    and fork-ownership checks are complete. Metadata-only reads do not establish day coverage; unresolved or unparsed
-    work retains the previous report. Cached publication is attempted before duty-cycle and resource-pause sleeps and
-    after every bounded pass, including when an earlier pass already published a valid snapshot. Fresh validated totals
-    replace that earlier snapshot before the next sleep; final reconciliation can still lower totals. Publications use
-    actual cache timestamps, and the existing power limits and completeness checks still apply.
-    A native scan loads exact usage rows once, deferring raw token history and checkpoints until a file changes
-    or a fork needs its ancestors. A single-use receipt binds those deferred reads and saves to the original
+    and fork-ownership checks are complete. Until then, new usage can advance the retained report as a **partial**
+    subtotal if it preserves the tokens and spend already shown for each day still in the window. The app checks
+    for updates before sleeping and after each bounded pass. Usage & Spend takes turns across pending accounts.
+    Final reconciliation can still correct totals downward. The existing power limits and coverage checks apply.
+    A pending migration confined to a scan padding day outside the selected dates does not block the report.
+    Refresh and catch-up use the same date check. If all known files are read while discovery is still pending,
+    a newer subtotal can replace an earlier partial estimate. It stays partial until coverage is verified.
+    A native scan starts with file metadata, row counts and day totals. It reads requests when a file changes
+    or another copy of the session needs reconciliation. Incomplete evidence, migrations and wider scans can
+    require more sessions. Raw token history and checkpoints stay deferred until a file changes or a fork
+    needs its ancestors. A single-use receipt binds those deferred reads and saves to the original
     connection, database identity and SQLite change observations,
     checking again under the writer lock. Filesystem/anchor and catch-up reconciliation still run at comparison
     time; a concurrent database change requests a rescan. Fresh database opens retain integrity validation.
   - Cost cache retention skips identical metadata writes and reads only paths when checking for archived rollouts. Explicit scan bounds avoid loading fallback metadata. Unchanged protected histories keep their warm scan baseline even above the cache budget.
+  - Home-scoped SQLite ledger reads use indexed row order and retry-existence probes without temporary sorts.
+    Existing stores upgrade the home/path index in place, retaining saved rows and scan checkpoints.
   - Changed native scans update only affected day/model buckets within the existing save transaction, leaving untouched buckets alone. Cache formats and checkpoint policy stay unchanged.
-  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep the decoded history warm. Content changes, external commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity.
+  - Scan loads retain decoded baselines for up to four recently used cache roots. Transaction-validated freshness and priority-cursor updates share one metadata write and keep file metadata and day totals warm. Successful native content saves update that baseline without decoding the full ledger again, and unchanged discovery/lookback state is not rewritten. Changed saves with custom SQL triggers or imported OpenCode history, and saves that evict rows, require a fresh read. External commits, failed operations, schema changes, and database replacement invalidate reuse. Each load still issues a fresh save receipt and rechecks transcript identity; deferred raw token histories are not retained by changed saves.
   - Unchanged native cost scans commit their freshness and priority cursor updates without forcing a WAL checkpoint each cycle. Changed native history saves and page reclamation retain their forced checkpoints; cache byte budgets include pages still held in WAL and keep counting the physical database size while a reader blocks truncation. Readers and reopened stores see the committed updates. The WAL is shared with imported history, so this also defers incidental synchronization of other committed frames to SQLite's normal checkpoint policy. Power-loss synchronization timing can therefore differ when SQLite uses `synchronous=NORMAL`.
   - Up to four recently used cache roots retain validated reader connections and decoded status/activity data.
     External writes invalidate cached data; database replacement or incompatible metadata reopens the reader through
     existing validation on its next access. Every read still reconciles file identities, and detailed report history
     remains transient. Scanner and writer connections keep separate ownership.
-    Status and activity views omit per-file request ledgers to reduce retained memory. Detailed reports, scanner
-    reconciliation, and persisted caches keep the ledger, including native turn-performance data.
+    Report selection uses those shared readers and skips redundant status/activity loads when exact details are needed.
+    Status, activity, and single-session details skip decoding request ledgers. Reports decode only native turn-performance
+    data from the ledger; scanner reconciliation and persisted caches retain the complete ledger unchanged.
   - Cached Codex rows share byte-identical turn-ID strings within each read, reducing retained memory for repeated turns.
     The temporary string index ends with that read; persisted row values, Unicode spellings, and pricing stay unchanged.
-  - Report, scan-baseline, and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
+  - Report and workspace reads decode stored usage rows as SQLite yields them, avoiding a second copy of the
     history as encoded payloads. Metadata and rows share one read transaction; filesystem reconciliation runs after
     it closes. Row order, pricing, malformed-row fallback, and incomplete coverage keep their existing behavior.
   - Saved day/model aggregates group each file's usage rows in one pass per aggregate build. Packed token totals,
@@ -560,6 +628,10 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
     Unanimous saved pricing survives partial scans and restarts. Files with authoritative monetary amounts, existing
     unpriced markers, or conflicting saved pricing retain their rows without automatic rewriting. Recovered requests
     without matching historical pricing remain unpriced. The repair retains the existing database and scan checkpoints.
+    Retained logs that are unavailable do not force parser-migration refreshes during recovery. Their cached rows,
+    pricing evidence, and checkpoints remain intact; readable restored logs become eligible again. Explicit and
+    expired-interval refreshes keep their existing behavior. Upgrades retain current cached history and the last
+    complete report during catch-up without rebuilding the cache.
     Resumes retain the original target anchor alongside the parsed-prefix anchor and follow the scanner's existing
     append-only log contract; identity changes, anchor mismatches, and unexplained same-size large-file edits invalidate pricing.
     Parser-revision upgrades use the same source validation to preserve matching historical prices when a file
@@ -601,6 +673,8 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
 - Owned `token_usage_record` responses recover usage after resumed-session counter resets. Each response is counted
   once on its event date, with matching legacy `token_count` observations reconciled rather than added again.
   Exact mirrors include their timestamps, so repeated counters cannot erase an earlier legacy-only request.
+  The ledger keeps 15-character fingerprints of these keys and response identifiers. Full text stored by earlier
+  versions is fingerprinted when it is read, so an upgrade needs no rescan.
   Adjacent observations pair when their timestamp or thread cumulative total matches. If counters drift after a
   resume or compaction, observations in the same known turn with identical input, cached, and output tokens can
   pair within five seconds, provided the second counter has not advanced past that request's usage. A delayed
@@ -625,7 +699,8 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
   can deduplicate without donating its price. Stores from 0.72.0 (`ed735dc27ffa70d9`) and the saved-pricing fix
   (`99d920977063318a`) are adopted without rebuilding. Existing unknown-price markers stay unknown during reparsing:
   they do not record whether they came from the timestamp mismatch or from invalidated evidence.
-  `codexbar cache clear --cost` rebuilds such a cache from the session logs.
+  `codexbar cache clear --cost` permanently deletes stored history for all accounts.
+  Only usage still present in readable session logs can be rebuilt.
   Thread and execution-session identities are validated separately; copied child history remains excluded by the
   existing subagent boundaries. Cached tails retain these identities across refreshes and SQLite reopen.
   Compatible caches retain stored history and matching saved prices while older parser revisions reparse in bounded
@@ -653,14 +728,23 @@ Every participating CLI must support schema 2. This opt-in mode does not change 
 - **Hide personal information** replaces project/source names with numbered labels and hides their paths in the cost-history submenu; Usage & Spend also masks project names. Costs, tokens, grouping, and stored history are unchanged, and disabling the setting restores the original labels. This is display masking, not data deletion or export sanitization.
 - While a bounded refresh catches up with new session history, established totals remain visible only for the same
   account, history window, and bucket time zone. An incomplete first scan never borrows another account's totals.
-- Pending local-history files receive a turn before fresh work, within the existing byte and duration limits.
-  Unfinished files rotate behind waiting work, and the queue survives restarts without rebuilding compatible caches.
+- During backfill, refreshes revisit today's and yesterday's session folders and check other visible day folders
+  for changes. Newly created sessions, queued files from the visible window and appended data get a turn ahead
+  of older work. The scanner reserves a quarter of its byte and remaining time budgets for historical work.
+  The newest day goes first and shares the remaining allowance with earlier visible days. Waiting files
+  keep their turn across refreshes and restarts.
 - Parent-session discovery also resumes within those limits after the requesting fork files leave both scan roots.
   Stale pending path associations are reconciled in the existing cache. Once bounded discovery confirms a parent is
   missing, fully read forks stop keeping catch-up pending, including descendants of an orphaned fork. Their unresolved
   usage remains buffered and unmetered; a changed parent dependency retries accounting when the parent returns.
-  Reporting windows overlapping the fork's observed event span remain incomplete, while independent dates can publish
-  normally. A session's start date alone cannot establish that independence. Existing caches retain stored rows,
+  Reporting windows overlapping the fork's observed event span remain incomplete, but measured spend and tokens stay
+  visible as lower bounds once discovery finishes, including project subtotals. Explicit unmetered-only rows stay
+  unknown; dates without measured rows retain zero as a lower bound, not a claim of zero actual activity. Cached hydration and bounded refreshes preserve the
+  unmetered fork markers and lower-bound status, including when optional source history is merged. The daily ledger
+  keeps reported request counts as lower bounds only after the native scan has settled; truncated scans keep daily
+  request counts unknown. Supplemental source history must cover the same window before a retained report is treated
+  as settled. Independent dates can publish normally. A session's start date alone cannot establish
+  that independence. Existing caches retain stored rows,
   replay buffers, and scan checkpoints during this update, including the 0.70.0 parser fingerprint
   `04a6361469a4ff77`. The change settles scheduling and checks coverage from existing metadata; it does not change
   parsed token rows or replay checkpoints, so compatible predecessor caches do not need a rebuild.
@@ -748,9 +832,11 @@ These account rows intentionally exclude pi and OMP sessions because their histo
 by one Codex account. The normal Codex cost menu and CLI scan continue to include supported pi-compatible history. The
 dashboard labels its values as local estimates and keeps currencies separate.
 
-Cost refreshes and cached dashboard loads share each file report between session and project views. Daily and
-project totals retain their own pricing evidence scopes. All preparation is local to one call, so later loads use
-their current rows, prices, roots, dates, and time zone without retaining another report cache.
+Cost refreshes and cached dashboard loads reconcile and price each file once for daily, project, and session
+totals. Each scope still checks its own evidence against the stored aggregates. Only the daily report builds
+hourly and exact quota buckets. After a native scan, the report streams committed rows one session at a time, just as it does on a cache hit.
+An external write, database replacement, or supplemental history request takes the normal SQLite read path.
+The 0.88.0 native ledger retains saved rows, scan checkpoints, and previous reports on upgrade.
 Project accumulation updates its file and report collections in place, avoiding repeated copies as session counts
 grow. Native caches from the previous parser fingerprint retain their rows, checkpoints, and report totals.
 

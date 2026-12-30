@@ -117,45 +117,6 @@ struct PopupLocalizationTests {
     }
 
     @Test
-    func `factory descriptor localizes every time window label`() throws {
-        try CodexBarLocalizationOverride.$appLanguage.withValue("zh-Hans") {
-            let suite = "PopupLocalizationTests-factory-rate-windows"
-            let settings = try Self.makeSettingsStore(suite: suite)
-            let store = UsageStore(
-                fetcher: UsageFetcher(environment: [:]),
-                browserDetection: BrowserDetection(cacheTTL: 0),
-                settings: settings,
-                startupBehavior: .testing)
-            store._setSnapshotForTesting(
-                UsageSnapshot(
-                    primary: RateWindow(usedPercent: 12, windowMinutes: 300, resetsAt: nil, resetDescription: nil),
-                    secondary: RateWindow(
-                        usedPercent: 34,
-                        windowMinutes: 10080,
-                        resetsAt: nil,
-                        resetDescription: nil),
-                    tertiary: RateWindow(usedPercent: 56, windowMinutes: nil, resetsAt: nil, resetDescription: nil),
-                    updatedAt: Date(),
-                    identity: nil),
-                provider: .factory)
-
-            let descriptor = MenuDescriptor.build(
-                provider: .factory,
-                store: store,
-                settings: settings,
-                account: AccountInfo(email: nil, plan: nil),
-                updateReady: false,
-                includeContextualActions: false)
-            let lines = Self.textLines(from: descriptor)
-
-            #expect(lines.contains { $0.hasPrefix("5 小时:") })
-            #expect(lines.contains { $0.hasPrefix("每周:") })
-            #expect(lines.contains { $0.hasPrefix("每月:") })
-            #expect(!lines.contains { $0.hasPrefix("5-hour:") })
-        }
-    }
-
-    @Test
     func `OpenRouter localizes only its static cap disclosure`() throws {
         let disclosure = "Spending cap, not balance"
         let details = try [ProviderDetailSection(title: "API key", rows: [
@@ -302,7 +263,7 @@ struct PopupLocalizationTests {
 
     @Test
     func `provider organization entries preserve provider supplied text`() throws {
-        let settings = try Self.makeSettingsStore(suite: "PopupLocalizationTests-organizations")
+        let settings = Self.makeSettingsStore(suite: "PopupLocalizationTests-organizations")
         settings.kiloKnownOrganizations = [
             KiloOrganization(id: "org_cost", name: "Cost", role: "Today"),
         ]
@@ -316,10 +277,7 @@ struct PopupLocalizationTests {
             settings: settings,
             store: store,
             statusText: { _ in nil },
-            setStatusText: { _, _ in },
-            lastAppActiveRunAt: { _ in nil },
-            setLastAppActiveRunAt: { _, _ in },
-            requestConfirmation: { _ in })
+            setStatusText: { _, _ in })
         let descriptor = try #require(KiloProviderImplementation().settingsOrganizations(context: context))
         let orgEntry = try #require(descriptor.entries().first { $0.id == "org_cost" })
 
@@ -329,14 +287,8 @@ struct PopupLocalizationTests {
         #expect(orgEntry.localizesSubtitle == false)
     }
 
-    private static func makeSettingsStore(suite: String) throws -> SettingsStore {
-        let defaults = try #require(UserDefaults(suiteName: suite))
-        defaults.removePersistentDomain(forName: suite)
-        let settings = SettingsStore(
-            userDefaults: defaults,
-            configStore: testConfigStore(suiteName: suite),
-            zaiTokenStore: NoopZaiTokenStore(),
-            syntheticTokenStore: NoopSyntheticTokenStore())
+    private static func makeSettingsStore(suite: String) -> SettingsStore {
+        let settings = testSettingsStore(suiteName: suite)
         settings.statusChecksEnabled = false
         return settings
     }

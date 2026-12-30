@@ -34,7 +34,6 @@
 "About" = "About";
 "Account" = "Account";
 "Accounts" = "Accounts";
-"Accounts subtitle" = "Accounts subtitle";
 "Active" = "Active";
 "Add" = "Add";
 "Add Workspace" = "Add Workspace";
@@ -72,10 +71,10 @@
 "Check for updates automatically" = "Check for updates automatically";
 "Choose a supported browser so CodexBar can read the matching account." = "Choose a supported browser so CodexBar can read the matching account.";
 "Choose Codex workspace" = "Choose Codex workspace";
-"Choose Cursor account" = "Choose Cursor account";
+"Choose Grok Build account" = "Choose Grok Build account";
 "Choose the MiniMax host (global .io or China mainland .com)." = "Choose the MiniMax host (global .io or China mainland .com).";
 "Choose which Codex account CodexBar should follow." = "Choose which Codex account CodexBar should follow.";
-"Choose which Cursor account CodexBar should use." = "Choose which Cursor account CodexBar should use.";
+"Choose which Grok Build account CodexBar should use." = "Choose which Grok Build account CodexBar should use.";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "Claude CLI not found";
 "Claude binary" = "Claude binary";
@@ -117,8 +116,8 @@
 "Show less" = "Show less";
 "Workspace" = "Workspace";
 "Credits history" = "Credits history";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser.";
-"Cursor login failed" = "Cursor login failed";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser.";
+"Grok Build login failed" = "Grok Build login failed";
 "Custom" = "Custom";
 "Custom Path" = "Custom Path";
 "Daily Routines" = "Daily Routines";
@@ -127,7 +126,6 @@
 "Disable Keychain access" = "Disable Keychain access";
 "Disabled" = "Disabled";
 "Dismiss" = "Dismiss";
-"Disconnected" = "Disconnected";
 "Display" = "Display";
 "Display mode" = "Display mode";
 "Done" = "Done";
@@ -138,11 +136,19 @@
 "False" = "False";
 "Fetching" = "Fetching";
 "Field" = "Field";
-"Field subtitle" = "Field subtitle";
 "Finish the current managed account change before switching the system account." = "Finish the current managed account change before switching the system account.";
 "Gateway region" = "Gateway region";
 "Gemini CLI not found" = "Gemini CLI not found";
 "General" = "General";
+
+"Network proxy" = "Network proxy";
+
+"Proxy (optional)" = "Proxy (optional)";
+
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "Leave empty to use the system proxy. Restart CodexBar to apply changes.";
+
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly.";
+
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "GitHub Copilot Login";
 "GitHub Login" = "GitHub Login";
@@ -163,7 +169,6 @@
 "Local" = "Local";
 "Logging" = "Logging";
 "Login failed" = "Login failed";
-"Login timed out" = "Login timed out";
 "Managed Codex accounts unavailable" = "Managed Codex accounts unavailable";
 "Manual" = "Manual";
 "Menu bar" = "Menu bar";
@@ -175,7 +180,6 @@
 "No cost history data." = "No cost history data.";
 "No data available" = "No data available";
 "Workspaces" = "Workspaces";
-"No providers selected" = "No providers selected";
 "No token accounts yet." = "No token accounts yet.";
 "No usage breakdown data." = "No usage breakdown data.";
 "None" = "None";
@@ -202,8 +206,6 @@
 "Open token file" = "Open token file";
 "OpenAI cookies" = "OpenAI cookies";
 "OpenAI web extras" = "OpenAI web extras";
-"Option A" = "Option A";
-"Option B" = "Option B";
 "Optional override if workspace lookup fails." = "Optional override if workspace lookup fails.";
 "Options" = "Options";
 "Override auto-detection with a custom IDE base path" = "Override auto-detection with a custom IDE base path";
@@ -215,7 +217,6 @@
 "Paste token…" = "Paste token…";
 "Personal" = "Personal";
 "Picker" = "Picker";
-"Picker subtitle" = "Picker subtitle";
 "Placeholder" = "Placeholder";
 "Plan" = "Plan";
 "Plan Usage" = "Plan Usage";
@@ -236,7 +237,7 @@
 "Status" = "Status";
 "Store multiple Abacus AI Cookie headers." = "Store multiple Abacus AI Cookie headers.";
 "Store multiple Augment Cookie headers." = "Store multiple Augment Cookie headers.";
-"Store multiple Cursor Cookie headers." = "Store multiple Cursor Cookie headers.";
+"Store multiple Grok Build Cookie headers." = "Store multiple Grok Build Cookie headers.";
 "Store multiple Command Code subscription sessions." = "Store multiple Command Code subscription sessions.";
 "Store multiple MiniMax Cookie headers." = "Store multiple MiniMax Cookie headers.";
 "Store multiple Mistral Cookie headers." = "Store multiple Mistral Cookie headers.";
@@ -253,7 +254,6 @@
 "terminal_app_title" = "Default terminal";
 "The default Codex account on this Mac." = "The default Codex account on this Mac.";
 "Toggle" = "Toggle";
-"Toggle subtitle" = "Toggle subtitle";
 "Token" = "Token";
 "True" = "True";
 "Unsupported" = "Unsupported";
@@ -261,6 +261,9 @@
 "Updates unavailable in this build." = "Updates unavailable in this build.";
 "Usage" = "Usage";
 "Usage breakdown" = "Usage breakdown";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "To request direct access, choose OAuth and click Refresh.";
 "Usage source" = "Usage source";
 "Use Account" = "Use Account";
 "Use international or China mainland console gateways for quota fetches." = "Use international or China mainland console gateways for quota fetches.";
@@ -271,7 +274,6 @@
 "Website" = "Website";
 "Weekly token limit" = "Weekly token limit";
 "Weekly usage" = "Weekly usage";
-"Weekly usage unavailable for this account." = "Weekly usage unavailable for this account.";
 "Yes" = "Yes";
 "built_format" = "Built %@";
 "copilot_device_code" = "Device code copied to clipboard: %1$@\n\nVerify at: %2$@";
@@ -282,14 +284,9 @@
 "cost_status_no_data" = "%@: no data yet";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: unsupported";
-"credits_remaining" = "Credits: %@";
-"cursor_on_demand" = "On-demand: %@";
-"cursor_on_demand_with_limit" = "On-demand: %1$@ / %2$@";
-"extra_usage_format" = "Extra usage: %1$@ / %2$@";
 "jetbrains_detected_generate" = "Detected: %@. Use the AI assistant once to generate quota data, then refresh CodexBar.";
 "jetbrains_detected_select" = "Detected: %@. Select your preferred IDE in Settings, then refresh CodexBar.";
 "last_fetch_failed_with_provider" = "Last %@ fetch failed:";
-"last_spend" = "Last spend: %@";
 "multiple_workspaces_found" = "CodexBar found multiple workspaces for %@. Please choose the workspace to add.";
 "ory_session_…=…; csrftoken=…" = "ory_session_…=…; csrftoken=…";
 "overview_choose_providers" = "Choose up to %@ providers";
@@ -336,15 +333,13 @@
 "cost_summary_style_inline" = "Inline only";
 "cost_summary_style_submenu" = "Submenu only";
 "cost_summary_style_both" = "Inline + submenu";
-"cost_summary_style_inline_help" = "Shows the cost summary directly in the main menu.";
-"cost_summary_style_submenu_help" = "Shows the detailed Cost submenu instead.";
-"cost_summary_style_both_help" = "Shows both the main menu summary and detailed Cost submenu.";
 "Month to date" = "Month to date";
 "cost_history_window_title" = "History window";
 "cost_history_days_title" = "History window: %d days";
 "cost_comparison_periods_title" = "Show shorter comparison periods";
 "cost_comparison_periods_subtitle" = "Add 7, 30, and 90-day totals when they fit inside the selected history window. These totals reuse the same local scan.";
 "cost_auto_refresh_info" = "Auto-refresh: global interval (minimum 5m) · Timeout: 10m";
+"claude_cli_refresh_caption" = "Background refreshes can reuse CLI readings for up to 15 minutes, even with a shorter interval. Click Refresh to check now.";
 "refresh_interval_title" = "Refresh interval";
 "manual_refresh_hint" = "Auto-refresh is off; use the menu's Refresh command.";
 "refresh_on_open_title" = "Refresh when the menu opens";
@@ -476,7 +471,7 @@
 "merge_icons_title" = "Merge icons";
 "merge_icons_subtitle" = "Use a single menu bar icon with a provider switcher.";
 "merged_icon_style_title" = "Combined icon style";
-"merged_icon_style_subtitle" = "Switcher cycles through providers one at a time; Stacked shows two providers at once, one row each.";
+"merged_icon_style_subtitle" = "Switcher shows one provider, Stacked shows two, and 2×2 fills each column in provider order, up to four.";
 "merged_icon_style_switcher" = "Switcher";
 "merged_icon_style_stacked" = "Stacked";
 "merge_icon_stacked_top_provider_title" = "Top row";
@@ -602,9 +597,11 @@
 "openai_cookies_caption" = "Cookie import + WebKit scrape logs from the last OpenAI cookies attempt.";
 "no_log_yet" = "No log yet. Update OpenAI cookies in Providers → Codex to run an import.";
 "section_caches" = "Caches";
-"caches_caption" = "Clear cached cost scan results or browser cookie caches.";
+"caches_caption" = "Clear local cost history or cached browser cookies.";
 "clear_cookie_cache" = "Clear cookie cache";
-"clear_cost_cache" = "Clear cost cache";
+"clear_cost_cache" = "Clear cost history";
+"clear_cost_cache_confirmation" = "Clear cost history for all accounts?";
+"clear_cost_cache_warning" = "Costs from missing or unreadable Codex sessions and archives can’t be recovered.";
 "section_notifications" = "Notifications";
 "notifications_caption" = "Trigger test notifications for the 5-hour session window (depleted/restored).";
 "post_depleted" = "Post depleted";
@@ -642,14 +639,7 @@
 "metric_mistral_monthly_plan" = "Monthly Plan";
 
 /* Display modes */
-"display_mode_percent" = "Percent";
 "display_mode_pace" = "Pace";
-"display_mode_both" = "Both";
-"display_mode_reset_time" = "Reset time";
-"display_mode_percent_desc" = "Show remaining/used percentage (e.g. 45%)";
-"display_mode_pace_desc" = "Show pace indicator (e.g. +5%)";
-"display_mode_both_desc" = "Show both percentage and pace (e.g. 45% · +5%)";
-"display_mode_reset_time_desc" = "Show the reset time for the selected metric (e.g. ↻ 3:56 PM)";
 
 /* Provider status */
 "status_operational" = "Operational";
@@ -684,15 +674,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant.";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY.";
 "Missing DeepSeek API key." = "Missing DeepSeek API key.";
-"All Systems Operational" = "All Systems Operational";
 "Last 30 days" = "Last 30 days";
 "This month" = "This month";
 "Store multiple OpenAI API keys." = "Store multiple OpenAI API keys.";
 "Admin API key" = "Admin API key";
 "Open billing" = "Open billing";
-"Google accounts" = "Google accounts";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "Store multiple Antigravity Google OAuth accounts for quick switching.";
-"Add Google Account" = "Add Google Account";
 "Open Token Plan" = "Open Token Plan";
 "Text Generation" = "Text Generation";
 "Text to Speech" = "Text to Speech";
@@ -700,7 +686,7 @@
 "Image Generation" = "Image Generation";
 "No local data found" = "No local data found";
 "Credits unavailable; keep Codex running to refresh." = "Credits unavailable; keep Codex running to refresh.";
-"No available fetch strategy for minimax." = "No available fetch strategy for minimax.";
+"Check the usage source and sign-in details for %@." = "Check the usage source and sign-in details for %@.";
 "No OpenCode session cookies found in browsers." = "No OpenCode session cookies found in browsers.";
 "Today" = "Today";
 "Today tokens" = "Today tokens";
@@ -737,8 +723,6 @@
 "Updated just now" = "Updated just now";
 "Projected empty in %@" = "Projected empty in %@";
 "Runs out in %@" = "Runs out in %@";
-"Pace: %@" = "Pace: %@";
-"Pace: %@ · %@" = "Pace: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% risk)";
 "%d%% in deficit" = "%d%% in deficit";
@@ -774,7 +758,6 @@
 "No usage breakdown data available." = "No usage breakdown data available.";
 
 "Today: %@ · %@ tokens" = "Today: %@ · %@ tokens";
-"Today: %@" = "Today: %@";
 "Est. total (%@): %@" = "Est. total (%@): %@";
 "Hover a bar for details" = "Hover a bar for details";
 "%@: %@ · %@ tokens" = "%@: %@ · %@ tokens";
@@ -784,7 +767,6 @@
 "Login with Google" = "Login with Google";
 
 /* Popup panels */
-"No usage configured." = "No usage configured.";
 "Quota" = "Quota";
 "Daily quota" = "Daily quota";
 "Total" = "Total";
@@ -857,9 +839,7 @@
 "output" = "output";
 "Requests" = "Requests";
 "Reported by Mistral billing usage." = "Reported by Mistral billing usage.";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "Add accounts via GitHub OAuth Device Flow on the selected host.";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override.";
 "Manual cleanup: past sessions" = "Manual cleanup: past sessions";
 "Clearing removes past resume, continue, and rewind history." = "Clearing removes past resume, continue, and rewind history.";
 "Manual cleanup: file checkpoints" = "Manual cleanup: file checkpoints";
@@ -925,8 +905,9 @@
 "Access key ID" = "Access key ID";
 "Add Account" = "Add Account";
 "Adding Account…" = "Adding Account…";
-"Antigravity login failed" = "Antigravity login failed";
-"Antigravity login timed out" = "Antigravity login timed out";
+"Weekly limit reached" = "Weekly limit reached";
+"antigravity_cli_install" = "Install or update the Antigravity CLI to agy v1.5.22 or later.";
+"antigravity_cli_run_command" = "Run %@ in your terminal, then refresh CodexBar.";
 "Auth source" = "Auth source";
 "Automatic imports browser cookies from Xiaomi MiMo." = "Automatic imports browser cookies from Xiaomi MiMo.";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "Automatic imports Windsurf session data from Chromium browser localStorage.";
@@ -963,8 +944,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue.";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue.";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue.";
-"Could not open Cursor login in your browser." = "Could not open Cursor login in your browser.";
-"Could not open browser for Antigravity" = "Could not open browser for Antigravity";
+"Could not open Grok Build login in your browser." = "Could not open Grok Build login in your browser.";
 "Credits used" = "Credits used";
 "Day" = "Day";
 "Deployment" = "Deployment";
@@ -973,7 +953,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "Sorted alphabetically (enabled first) — click to use your custom order";
 "Endpoint" = "Endpoint";
 "Enterprise host" = "Enterprise host";
-"Extra usage balance: %@" = "Extra usage balance: %@";
 "Keychain Access Required" = "Keychain Access Required";
 "keychain_prompt_learn_more" = "Learn More…";
 "keychain_prompt_privacy_note" = "macOS—not CodexBar—handles any Mac login password entry. You can disable all Keychain access at any time in Settings → Advanced.";
@@ -996,7 +975,6 @@
 "Open T3 Chat Settings" = "Open T3 Chat Settings";
 "Open Volcengine Ark Console" = "Open Volcengine Ark Console";
 "Open projects" = "Open projects";
-"Open this URL manually to continue login:\n\n%@" = "Open this URL manually to continue login:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "Optional organization ID for accounts linked to multiple Anthropic organizations.";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID.";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com.";
@@ -1019,7 +997,6 @@
 "Paste a full cookie header or the %@ value." = "Paste a full cookie header or the %@ value.";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "Paste a Cookie header or full cURL capture from T3 Chat settings.";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie.";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com.";
 "Paste the %@ JSON bundle from %@." = "Paste the %@ JSON bundle from %@.";
 "Paste the %@ value or a full Cookie header." = "Paste the %@ value or a full Cookie header.";
 "Personal account" = "Personal account";
@@ -1037,7 +1014,7 @@
 "Service" = "Service";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "Show or hide Kiro credits, percent, or both next to the menu bar icon.";
 "Show usage for organizations you belong to. Personal account is always shown." = "Show usage for organizations you belong to. Personal account is always shown.";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "Sign in to cursor.com in your browser, then refresh Cursor in CodexBar.";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar.";
 "Simulated error text" = "Simulated error text";
 "StepFun platform account (phone number or email)." = "StepFun platform account (phone number or email).";
 "Stored in ~/.codexbar/config.json." = "Stored in ~/.codexbar/config.json.";
@@ -1053,9 +1030,8 @@
 "T3 Chat cookie" = "T3 Chat cookie";
 "Team mode" = "Team mode";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "That account is no longer available in CodexBar. Refresh the account list and try again.";
-"The browser login did not complete in time. Try Antigravity login again." = "The browser login did not complete in time. Try Antigravity login again.";
-"Timed out waiting for Cursor login. %@" = "Timed out waiting for Cursor login. %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "Timed out waiting for Cursor login. %@ Last error: %@";
+"Timed out waiting for Grok Build login. %@" = "Timed out waiting for Grok Build login. %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "Timed out waiting for Grok Build login. %@ Last error: %@";
 "Today requests" = "Today requests";
 "Total (30d): %@ credits" = "Total (30d): %@ credits";
 "Username" = "Username";
@@ -1083,6 +1059,7 @@
 "language_persian" = "فارسی";
 "language_thai" = "ไทย";
 "language_galician" = "Galego";
+"language_czech" = "Čeština";
 "Limit Reset Credits" = "Limit Reset Credits";
 "1 available" = "1 available";
 "%d available" = "%d available";
@@ -1120,9 +1097,9 @@
 "Share AI Usage" = "Share AI Usage";
 "Share Stats…" = "Share Stats…";
 "Stats copied" = "Stats copied";
-"Finish switching to a different Cursor account in your browser, then try again." = "Finish switching to a different Cursor account in your browser, then try again.";
-"Timed out waiting for Cursor account switch. %@" = "Timed out waiting for Cursor account switch. %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "Timed out waiting for Cursor account switch. %@ Last error: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "Finish switching to a different Grok Build account in your browser, then try again.";
+"Timed out waiting for Grok Build account switch. %@" = "Timed out waiting for Grok Build account switch. %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "Timed out waiting for Grok Build account switch. %@ Last error: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "Usage & Spend";
@@ -1178,7 +1155,6 @@
 "Sources" = "Sources";
 "OpenCodex" = "OpenCodex";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "≈%d full 5h windows of weekly left · %d windows until reset";
-"Weekly can run out ≈%d windows early" = "Weekly can run out ≈%d windows early";
 "Estimated: %@" = "Est. %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "session quota";
@@ -1506,7 +1482,6 @@
 "Allow reading Claude Code's credentials" = "Allow reading Claude Code's credentials";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "Authentication";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ.";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures.";
 "Auto tries the Amp CLI, access token, then browser cookies." = "Auto tries the Amp CLI, access token, then browser cookies.";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC.";
@@ -1562,8 +1537,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads.";
 "Credits + percent" = "Credits + percent";
 "Credits left" = "Credits left";
-"Cursor-metered" = "Cursor-metered";
-"Cursor-metered: %@ (%@)" = "Cursor-metered: %@ (%@)";
+"Grok Build-metered" = "Grok Build-metered";
+"Grok Build-metered: %@ (%@)" = "Grok Build-metered: %@ (%@)";
 "DATA THROUGH %@" = "DATA THROUGH %@";
 "Daily usage" = "Daily usage";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "Default uses AZURE_OPENAI_API_VERSION when set.";
@@ -1609,7 +1584,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent.";
 "Local session cost estimates" = "Local session cost estimates";
 "Login Failed" = "Login Failed";
-"Login Successful" = "Login Successful";
 "Low Power Mode" = "Low Power Mode";
 "Managed Codex account data is unavailable." = "Managed Codex account data is unavailable.";
 "Managed Codex login in progress…" = "Managed Codex login in progress…";
@@ -1727,7 +1701,6 @@
 "Request quota" = "Request quota";
 "Requesting login…" = "Requesting login…";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API.";
-"Reset: %@" = "Reset: %@";
 "Resets every 5 hours" = "Resets every 5 hours";
 "Resets in" = "Resets in";
 "Runs out" = "Runs out";
@@ -1801,8 +1774,6 @@
 "Weekly (7-day)" = "Weekly (7-day)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting.";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative.";
-"You can close this window and return to CodexBar." = "You can close this window and return to CodexBar.";
-"You can close this window and try again." = "You can close this window and try again.";
 "ZoomMate capture" = "ZoomMate capture";
 "a1.small-equivalent hours" = "a1.small-equivalent hours";
 "after reset" = "after reset";
@@ -1959,6 +1930,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "Prompts";
 "Session cookies" = "Session cookies";
+"All saved sessions use the same User-Agent." = "All saved sessions use the same User-Agent.";
 "Store multiple TypeSafe Cookie headers." = "Store multiple TypeSafe Cookie headers.";
 "Base" = "Base";
 "T3 Chat cost summary is not supported." = "T3 Chat cost summary is not supported.";
@@ -1989,6 +1961,7 @@
 "Current" = "Current";
 "Refill" = "Refill";
 "Monthly credits" = "Monthly credits";
+"No cap" = "No cap";
 "Nous Portal cost summary is not available." = "Nous Portal cost summary is not available.";
 "Rolling" = "Rolling";
 "Voices" = "Voices";
@@ -2034,8 +2007,8 @@
 "Atlas Cloud API key" = "Atlas Cloud API key";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY.";
 "Five-hour quota" = "Five-hour quota";
-"Weekly tokens" = "Weekly tokens";
 "Synthetic cost summary is not supported." = "Synthetic cost summary is not supported.";
+"Unlimited" = "Unlimited";
 "Add-on credits" = "Add-on credits";
 "Store multiple Replicate Cookie headers." = "Store multiple Replicate Cookie headers.";
 "Fuel Pack" = "Fuel Pack";
@@ -2061,10 +2034,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "Store multiple Ollama Cookie headers or session values.";
 "Cookie header or bare session value" = "Cookie header or bare session value";
-"Antigravity OAuth credentials JSON" = "Antigravity OAuth credentials JSON";
 "Gemini Models" = "Gemini Models";
 "Claude and GPT" = "Claude and GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "Personal budget";
 "Team budget" = "Team budget";
@@ -2098,6 +2069,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ZenMux cost history is not exposed by the Management API.";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported.";
 "ZenMux management key…" = "ZenMux management key…";
+"Included API" = "Included API";
 "Monthly Plan" = "Monthly Plan";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage.";
 "sub2api spend is reported by its usage API." = "sub2api spend is reported by its usage API.";
@@ -2160,7 +2132,7 @@
 
 "Add folder…" = "Add folder…";
 "Additional Gemini profile homes" = "Additional Gemini profile homes";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas.";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas.";
 
 /* Selected browser profile */
 "Browser profile" = "Browser profile";
@@ -2584,6 +2556,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo is rate limiting requests. Try again later.";
 "Tripo request failed. Try refreshing later." = "Tripo request failed. Try refreshing later.";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo returned an unrecognized response. Update CodexBar and try again.";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "Show Meshy usage";
+"Meshy is rate limiting requests. Try again later." = "Meshy is rate limiting requests. Try again later.";
+"Meshy request failed. Try refreshing later." = "Meshy request failed. Try refreshing later.";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy returned an unrecognized response. Update CodexBar and try again.";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "Authorize GitHub's device code to save a Copilot token account.";
@@ -2632,11 +2609,15 @@
 "TrustedRouter request failed. Try refreshing later." = "TrustedRouter request failed. Try refreshing later.";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter returned an unrecognized response. Update CodexBar and try again.";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo returned an unrecognized response. Update CodexBar and try again.";
+"International" = "International";
 "China mainland" = "China mainland";
 "Singapore" = "Singapore";
 "MiMo is rate limiting requests. Try again later." = "MiMo is rate limiting requests. Try again later.";
 "MiMo request failed. Try refreshing later." = "MiMo request failed. Try refreshing later.";
 "Skip cost refresh" = "Skip cost refresh";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app.";
+"Show Grok Build usage" = "Show Grok Build usage";
 
 "Large models (monthly)" = "Large models (monthly)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh.";
@@ -2649,6 +2630,18 @@
 "Morse is rate limiting requests. Try again later." = "Morse is rate limiting requests. Try again later.";
 "Morse request failed. Try refreshing later." = "Morse request failed. Try refreshing later.";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse returned an unrecognized response. Update CodexBar and try again.";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "Show Higgsfield usage";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "Run higgsfield auth login and select a workspace with higgsfield workspace set <id>.";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield is rate limiting requests. Try again later.";
+"Higgsfield request failed. Try refreshing later." = "Higgsfield request failed. Try refreshing later.";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield returned an unrecognized response. Update CodexBar and try again.";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "Show Google AI Ultra usage";
+"Monthly allowance" = "Monthly allowance";
+"Google AI Ultra cost summary is not available." = "Google AI Ultra cost summary is not available.";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo usage" = "Show Proton Lumo usage";
 "cache_savings_title" = "Cache savings at API list prices";
 "cache_savings_help" = "Estimate for the same prompts billed as plain input at API list prices, separate from subscription charges. Unknown cache-write durations use the one-hour rate. Unpriced and non-API-priced requests are excluded.";
 "cache_savings_ratio" = "Savings / matching API-priced cost: %@×.";
@@ -2663,6 +2656,8 @@
 "Weekly reset" = "Weekly reset";
 "G W" = "G W";
 "C/G W" = "C/G W";
+"G 5h" = "G 5h";
+"C/G 5h" = "C/G 5h";
 "Gemini weekly" = "Gemini weekly";
 "Claude/GPT weekly" = "Claude/GPT weekly";
 "Gemini 5-hour" = "Gemini 5-hour";
@@ -2679,3 +2674,6 @@
 "Mistral's billing API did not return usable allowances." = "Mistral's billing API did not return usable allowances.";
 "Could not reach the Mistral billing API." = "Could not reach the Mistral billing API.";
 "Mistral billing budget request failed." = "Mistral billing budget request failed.";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: %@ charged · %d request (%@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: %@ charged · %d requests (%@)";
+"Claude Code is signed out. Run `claude auth login`." = "Claude Code is signed out. Run `claude auth login`.";

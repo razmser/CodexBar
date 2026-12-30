@@ -79,7 +79,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
                 in: context.settings.providerConfig(for: self.id),
                 browsers: browsers)
             return [
-                self.browserPicker(browsers: browsers, context: context),
+                context.browserPicker(browsers: browsers),
                 self.browserProfilePicker(browser: profile?.browserID ?? "", context: context),
             ]
         }
@@ -88,6 +88,7 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
             id: picker.id,
             title: "Cookie source",
             subtitle: picker.auto.localized + " " + self.cookieBrowserHint,
+            isCookieSource: true,
             dynamicSubtitle: {
                 ProviderCookieSourceUI.subtitle(
                     source: self.source(context.settings),
@@ -106,7 +107,10 @@ struct PluginCookieProviderImplementation: ProviderImplementation {
             onChange: nil,
             trailingText: self.trailingText ?? (picker.showsRefreshAction ? {
                 ProviderCookieRefreshAction.trailingText(
-                    provider: self.id, cookieSource: self.source(context.settings), context: context)
+                    provider: self.id,
+                    cookieSource: self.source(context.settings),
+                    scope: picker.cacheScope,
+                    context: context)
             } : nil),
             trailingActions: picker.showsRefreshAction ? [ProviderCookieRefreshAction.descriptor(
                 provider: self.id, cookieSource: { self.source(context.settings) }, context: context)] : [])]

@@ -240,7 +240,7 @@ struct CLIServeRouterTests {
     @Test
     func `serve config snapshot reflects provider changes`() throws {
         let store = testConfigStore(suiteName: "CLIServeRouterTests-serve-config-freshness-\(UUID().uuidString)")
-        defer { try? store.deleteIfPresent() }
+        defer { try? FileManager.default.removeItem(at: store.fileURL) }
         var firstConfig = CodexBarConfig.makeDefault()
         firstConfig.setProviderConfig(ProviderConfig(id: .opencodego, enabled: false))
         try store.save(firstConfig)
@@ -255,8 +255,8 @@ struct CLIServeRouterTests {
         #expect(!firstSnapshot.config.enabledProviders().contains(.opencodego))
         #expect(secondSnapshot.config.enabledProviders().contains(.opencodego))
         #expect(firstSnapshot.cacheToken != secondSnapshot.cacheToken)
-        let operationKey = try CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)
-        #expect(try operationKey == (CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)))
+        let operationKey = CodexBarCLI.serveOperationKey(kind: "usage", provider: nil)
+        #expect(operationKey == CodexBarCLI.serveOperationKey(kind: "usage", provider: nil))
         #expect(
             CodexBarCLI.serveCacheKey(operationKey: operationKey, configToken: firstSnapshot.cacheToken) !=
                 CodexBarCLI.serveCacheKey(operationKey: operationKey, configToken: secondSnapshot.cacheToken))
@@ -305,47 +305,47 @@ struct CLIServeRouterTests {
     @Test(.timeLimit(.minutes(1)))
     func `serve usage collection bounds a hung provider without blocking others`() async {
         let providers: [UsageProvider] = [.codex, .claude, .gemini]
-        let releaseProvider = HeldRequestGate()
-        let providerStarted = HeldRequestGate()
-        let providerFinished = HeldRequestGate()
-        let fastProvidersReturned = HeldRequestGate()
+        let releaseProvider = TestGate()
+        let providerStarted = TestGate()
+        let providerFinished = TestGate()
+        let fastProvidersReturned = TestGate()
         let fastCount = ServeTestCounter()
-        let deadline = HeldRequestGate()
-        defer { Task { await releaseProvider.open(); await deadline.open() } }
+        let deadline = TestGate()
+        defer {
+            releaseProvider.open()
+            deadline.open()
+        }
         let now = ContinuousClock.now
         let operations = CLIServeOperationCoordinator<UsageCommandOutput>(
             now: { now },
-            sleepUntil: { _ in await deadline.wait() })
+            sleepUntil: { _ in await deadline.waitWithTimeout() })
         let collection = Task {
             await CodexBarCLI.serveCollectUsageOutputs(
                 providers: providers,
                 configFingerprint: "fixture",
                 deadline: now + .seconds(30),
                 operations: operations)
-            { provider in
+            { provider, _ in
                 if provider == .claude {
-                    await providerStarted.open()
-                    await releaseProvider.wait()
-                    await providerFinished.open()
+                    providerStarted.open()
+                    await releaseProvider.waitWithTimeout()
+                    providerFinished.open()
                     return UsageCommandOutput(sections: ["late:\(provider.rawValue)"])
                 }
-                if await fastCount.increment() == 2 { await fastProvidersReturned.open() }
+                if await fastCount.increment() == 2 { fastProvidersReturned.open() }
                 return UsageCommandOutput(sections: ["ok:\(provider.rawValue)"])
             }
         }
-        await providerStarted.wait()
-        await fastProvidersReturned.wait()
+        await providerStarted.waitForOpen()
+        await fastProvidersReturned.waitForOpen()
         // Wait for both fast results to be accepted before expiring only the held operation.
-        while await operations.snapshot().operationCount != 1, !Task.isCancelled {
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 1)
-        await deadline.open()
+        await expectEventually { await operations.snapshot().operationCount == 1 }
+        deadline.open()
         let output = await collection.value
         // Collection completes while the slow provider still cannot return.
-        #expect(await releaseProvider.isOpen == false)
-        await releaseProvider.open()
-        await providerFinished.wait()
+        #expect(releaseProvider.isOpen == false)
+        releaseProvider.open()
+        await providerFinished.waitForOpen()
         // Fast providers render in caller order; the hung one yields no section.
         #expect(output.sections == ["ok:codex", "ok:gemini"])
         // The hung provider degrades to a single provider error row.
@@ -365,8 +365,10 @@ struct CLIServeRouterTests {
     func `serve usage collection adds no join bound when request deadline is disabled`() async {
         let output = await CodexBarCLI.serveCollectUsageOutputs(
             providers: [.codex, .claude],
-            providerTimeout: nil)
-        { provider in
+            configFingerprint: "",
+            deadline: nil,
+            operations: CLIServeOperationCoordinator())
+        { provider, _ in
             if provider == .codex {
                 try? await Task.sleep(for: .milliseconds(25))
             }
@@ -608,11 +610,11 @@ struct CLIServeRouterTests {
     @Test
     func `cost refresh timeout serves the last good payload`() async throws {
         let wallClock = ServeTestWallClock()
-        let deadline = ServeListeningSignal()
-        let releaseSource = ServeListeningSignal()
-        defer { releaseSource.signal() }
+        let deadline = TestGate()
+        let releaseSource = TestGate()
+        defer { releaseSource.open() }
         let operations = CLIServeOperationCoordinator<CLIServeCoordinatedResponse>(
-            sleepUntil: { _ in await deadline.wait() })
+            sleepUntil: { _ in await deadline.waitWithTimeout() })
         let cache = CLIServeResponseCache(operations: operations, wallClock: wallClock.now)
         let counter = ServeTestCounter()
 
@@ -622,17 +624,17 @@ struct CLIServeRouterTests {
         }
         wallClock.advance(by: 0.01)
 
-        let sourceEntered = ServeListeningSignal()
+        let sourceEntered = TestGate()
         let request = Task {
             await Self.cachedResponse(cache, key: "cost:", refreshInterval: 0.01, requestTimeout: 30) {
                 let call = await counter.increment()
-                sourceEntered.signal()
-                await releaseSource.wait()
+                sourceEntered.open()
+                await releaseSource.waitWithTimeout()
                 return Self.response("[{\"provider\":\"codex\",\"call\":\(call)}]")
             }
         }
-        await sourceEntered.wait()
-        deadline.signal()
+        await sourceEntered.waitForOpen()
+        deadline.open()
         let timedOut = await request.value
 
         #expect(timedOut.status == .ok)
@@ -644,11 +646,8 @@ struct CLIServeRouterTests {
         #expect(timedOutRows.first?["call"] as? Int == 1)
         #expect(await counter.current() == 2)
 
-        releaseSource.signal()
-        for _ in 0..<1000 where await operations.snapshot().operationCount != 0 {
-            await Task.yield()
-        }
-        #expect(await operations.snapshot().operationCount == 0)
+        releaseSource.open()
+        await expectEventually { await operations.snapshot().operationCount == 0 }
     }
 
     @Test
@@ -1162,25 +1161,42 @@ struct CLIServeRouterTests {
     }
 
     @Test
-    func `serve helper idle window outlives the refresh cadence`() {
-        #expect(CodexBarCLI.serveCLISessionIdleWindow(refreshInterval: 0) == 180)
-        #expect(CodexBarCLI.serveCLISessionIdleWindow(refreshInterval: 60) == 180)
-        #expect(CodexBarCLI.serveCLISessionIdleWindow(refreshInterval: 300) == 360)
+    @available(macOS 26.0, *)
+    func `idle listener suspends the accepting task without handling requests`() async throws {
+        let requests = LockIsolated(0)
+        let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in
+            requests.setValue(requests.value + 1)
+            return Self.response("[]")
+        }
+        // Task.immediate returns at the first suspension. Unblock a regressed synchronous loop.
+        let rescue = DispatchWorkItem { server.stop() }
+        DispatchQueue.global().asyncAfter(deadline: .now() + 5, execute: rescue)
+        let finished = LockIsolated(false)
+        let task = Task.immediate {
+            try await server.run()
+            finished.setValue(true)
+        }
+        rescue.cancel()
+        #expect(server.listeningPort != nil)
+        #expect(!finished.value)
+        server.stop()
+        try await task.value
+        #expect(requests.value == 0)
     }
 
     @Test
     func `local HTTP server stops its accept loop`() async throws {
-        let listening = ServeListeningSignal()
+        let listening = TestGate()
         let server = CLILocalHTTPServer(host: "127.0.0.1", port: 0) { _ in
             Self.response(#"{"status":"ok"}"#)
         }
         let task = Task {
             try await server.run {
-                listening.signal()
+                listening.open()
             }
         }
 
-        await listening.wait()
+        await listening.waitForOpen()
         server.stop()
         try await task.value
     }

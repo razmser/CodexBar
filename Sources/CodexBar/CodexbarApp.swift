@@ -27,6 +27,11 @@ enum CodexBarEntryPoint {
         if CodexBarCoreResourceSmoke.isRequested() {
             exit(CodexBarCoreResourceSmoke.run())
         }
+        // Keychain ACL inspection subprocess: answer one request and exit before any AppKit/UI setup.
+        if KeychainACLInspectionSubprocess.isRequested() {
+            KeychainAccessGate.isDisabled = SettingsStore.loadDebugDisableKeychainAccess(userDefaults: .standard)
+            exit(KeychainACLInspectionSubprocess.run())
+        }
         // A separate cold process exercises real maintenance, outside the test-process safety guard.
         if ProcessInfo.processInfo.environment["CODEXBAR_WEBKIT_SMOKE"] == "1" {
             Task { @MainActor in
@@ -51,12 +56,13 @@ enum CodexBarEntryPoint {
             return
         }
         TerminalLauncher().cleanUpAbandonedConfigs()
+        KeychainACLInspectionSubprocess.enableForCurrentExecutable()
         CodexBarApp.main()
     }
 
     static func removeAllocatorEnvironmentOverride() {
         // malloc consumes its startup policy before main. Keep it out of provider CLIs and helpers.
-        unsetenv("MallocLargeCache")
+        unsetenv("MallocSpaceEfficient")
     }
 }
 
@@ -90,6 +96,7 @@ struct CodexBarApp: App {
                 "built": buildTimestamp,
             ])
 
+        HTTPDiskStorage.disable()
         KeychainAccessGate.isDisabled = SettingsStore.loadDebugDisableKeychainAccess(userDefaults: .standard)
         KeychainPromptCoordinator.install()
         if MainThreadHangWatchdog.isEnabledForCurrentProcess {
@@ -98,6 +105,7 @@ struct CodexBarApp: App {
 
         let preferencesSelection = PreferencesSelection()
         let settings = SettingsStore()
+        ProviderNetworkProxy.configureApp(proxy: settings.networkProxy)
         Self.applyLanguagePreference(from: settings)
         configureUsageFormatterLocalizationProvider()
         let managedCodexAccountCoordinator = ManagedCodexAccountCoordinator()

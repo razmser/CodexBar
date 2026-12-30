@@ -153,6 +153,14 @@ struct StatusItemAnimationSignatureTests {
         #expect(signature.contains("style=combined"))
         #expect(signature.contains("primary=98.000"))
         #expect(signature.contains("weekly=1.000"))
+
+        settings.setMenuBarLayout(
+            MenuBarLayout(lines: [[.icon, .extraPercent(id: "antigravity-quota-summary-3p-weekly")]]),
+            for: .antigravity)
+        controller.applyIcon(phase: nil)
+        let pinned = try #require(controller.lastAppliedMergedIconRenderSignature)
+        #expect(pinned.contains("primary=98.000"))
+        #expect(pinned.contains("weekly=84.000"))
     }
 
     @Test
@@ -530,9 +538,7 @@ struct StatusItemAnimationSignatureTests {
         controller.menuDidClose(menu)
 
         settings.selectedMenuProvider = .codex
-        for _ in 0..<10 where controller.primaryProviderForUnifiedIcon() != .codex {
-            await Task.yield()
-        }
+        await expectEventually { controller.primaryProviderForUnifiedIcon() == .codex }
 
         controller.menuWillOpen(menu)
         store._setSnapshotForTesting(nil, provider: .codex)

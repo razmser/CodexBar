@@ -7,6 +7,24 @@ struct ProviderPluginCookieBrokerTests {
     private let domains: Set<String> = ["cloud.example.test", "community.example.test"]
 
     @Test
+    func `a parent declared for discovery cannot issue a raw header or replay its cache`() throws {
+        try self.isolated {
+            let broker = ProviderPluginCookieBroker(
+                provider: .helmcode,
+                domains: ["example.test", "api.example.test"],
+                settings: .init(cookieSource: .auto, manualCookieHeader: nil),
+                batches: { _, _ in Issue.record("Unexpected import"); return nil })
+            CookieHeaderCache.store(
+                provider: .helmcode,
+                scope: .providerVariant("example.test"),
+                cookieHeader: "parent=fixture",
+                sourceLabel: "Synthetic")
+            #expect(throws: ProviderPluginError.self) { try broker.nextSession(domain: "example.test") }
+            #expect(throws: ProviderPluginError.self) { try broker.cookieHeader(domain: "example.test") }
+        }
+    }
+
+    @Test
     func `denied synthetic profile reports Files and Folders instead of sign in`() throws {
         try self.isolated {
             let detection = BrowserDetection(
@@ -15,7 +33,7 @@ struct ProviderPluginCookieBrokerTests {
                 now: Date.init,
                 fileExists: { $0 == "/Applications/Google Chrome.app" },
                 directoryContents: { _ in nil },
-                applicationURLs: { _ in [] },
+                applicationURLs: { [] },
                 profileAccessIssue: { _ in .accessDenied })
             let context = ProviderFetchContext(
                 runtime: .app,
@@ -58,7 +76,7 @@ struct ProviderPluginCookieBrokerTests {
                 now: Date.init,
                 fileExists: { _ in Issue.record("Policy must block discovery"); return false },
                 directoryContents: { _ in Issue.record("Policy must block discovery"); return nil },
-                applicationURLs: { _ in [] },
+                applicationURLs: { [] },
                 profileAccessIssue: { _ in Issue.record("Policy must block profile probes"); return .accessDenied })
             for mode in [ProviderRuntime.cli, .app] {
                 let context = ProviderFetchContext(
@@ -170,7 +188,7 @@ struct ProviderPluginCookieBrokerTests {
             now: { Date(timeIntervalSince1970: 0) },
             fileExists: { _ in false },
             directoryContents: { _ in nil },
-            applicationURLs: { _ in [] },
+            applicationURLs: { [] },
             profileAccessIssue: { _ in nil })
         try BrowserCookieAccessGate.withShouldAttemptOverrideForTesting(false) {
             let headers = try ProviderPluginCookieBroker.importCookieHeaders(
@@ -215,6 +233,36 @@ struct ProviderPluginCookieBrokerTests {
             importer: { _ in throw URLError(.unknown) })
         #expect(throws: ProviderPluginError.self) { try broker.cookieHeader(domain: "qoder.com") }
         #expect(try broker.cookieHeader(domain: "qoder.com.cn") == "session=china-fixture")
+    }
+
+    @Test
+    func `a pinned broker ignores other browsers even outside the original fetch task`() throws {
+        try self.isolated {
+            let domain = "cloud.example.test"
+            let descriptor = ManusProviderDescriptor.descriptor
+            let choice = try #require(descriptor.automaticCookieBrowser(id: "brave", source: .auto))
+            CookieHeaderCache.store(provider: .manus, cookieHeader: "session=other", sourceLabel: "Chrome")
+            let chrome = try #require(descriptor.automaticCookieBrowser(id: "chrome", source: .auto))
+            BrowserCookieSelection.$current.withValue(chrome) {
+                CookieHeaderCache.store(provider: .manus, cookieHeader: "session=chrome", sourceLabel: "Chrome")
+            }
+            let broker = BrowserCookieSelection.$current.withValue(choice) {
+                ProviderPluginCookieBroker(
+                    provider: .manus,
+                    domains: [domain],
+                    settings: .init(cookieSource: .auto),
+                    batches: { _, batch in
+                        #expect(BrowserCookieSelection.current?.browserID == "brave")
+                        return batch == 0 ? [("session=chosen", "Brave (Default)")] : nil
+                    })
+            }
+            #expect(try broker.nextSession(domain: domain, cachedOnly: true) == nil)
+            #expect(try broker.cookieHeader(domain: domain) == "session=chosen")
+            #expect(CookieHeaderCache.load(provider: .manus)?.cookieHeader == "session=other")
+            BrowserCookieSelection.$current.withValue(choice) {
+                #expect(CookieHeaderCache.load(provider: .manus)?.sourceLabel == "Brave (Default)")
+            }
+        }
     }
 
     @Test

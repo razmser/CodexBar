@@ -78,9 +78,16 @@ struct PlanUtilizationSeriesHistory: Codable, Equatable, Sendable {
     }
 
     init(name: PlanUtilizationSeriesName, windowMinutes: Int, entries: [PlanUtilizationHistoryEntry]) {
+        self.init(
+            name: name,
+            windowMinutes: windowMinutes,
+            sortedEntries: entries.sorted(by: PlanUtilizationHistoryEntry.precedes))
+    }
+
+    init(name: PlanUtilizationSeriesName, windowMinutes: Int, sortedEntries: [PlanUtilizationHistoryEntry]) {
         self.name = name
         self.windowMinutes = windowMinutes
-        self.entries = entries.sorted(by: PlanUtilizationHistoryEntry.precedes)
+        self.entries = sortedEntries
     }
 
     init(from decoder: any Decoder) throws {
@@ -159,12 +166,7 @@ struct PlanUtilizationHistoryBuckets: Equatable, Sendable {
     }
 
     mutating func setSessionEquivalentWindowPairIdentity(_ identity: String?, for accountKey: String?) {
-        let key = Self.identityKey(for: accountKey)
-        if let identity {
-            self.sessionEquivalentWindowPairIdentities[key] = identity
-        } else {
-            self.sessionEquivalentWindowPairIdentities.removeValue(forKey: key)
-        }
+        self.sessionEquivalentWindowPairIdentities[Self.identityKey(for: accountKey)] = identity
     }
 
     mutating func invalidateSessionEquivalentWindowPairIdentity(for accountKey: String?) {
@@ -186,7 +188,7 @@ struct PlanUtilizationHistoryBuckets: Equatable, Sendable {
         if let targetIdentity = self.sessionEquivalentWindowPairIdentities[targetKey],
            targetIdentity != sourceIdentity
         {
-            self.sessionEquivalentWindowPairIdentities[targetKey] = Self.invalidatedIdentity
+            self.invalidateSessionEquivalentWindowPairIdentity(for: targetAccountKey)
         } else {
             self.sessionEquivalentWindowPairIdentities[targetKey] = sourceIdentity
         }
@@ -234,7 +236,10 @@ struct PlanUtilizationHistoryStore: Sendable {
         await Task.detached(priority: .utility) { self.load() }.value
     }
 
-    func save(_ providers: [ProviderInstanceID: PlanUtilizationHistoryBuckets]) {
+    func save(
+        _ providers: [ProviderInstanceID: PlanUtilizationHistoryBuckets],
+        removeItem: (URL) throws -> Void = FileManager.default.removeItem(at:))
+    {
         guard let directoryURL = self.directoryURL else { return }
         do {
             try FileManager.default.createDirectory(
@@ -244,15 +249,21 @@ struct PlanUtilizationHistoryStore: Sendable {
             encoder.dateEncodingStrategy = .iso8601
             encoder.outputFormatting = [.sortedKeys]
 
+            // If listing fails, retain best-effort cleanup for every known provider.
+            let files = try? Set(FileManager.default.contentsOfDirectory(atPath: directoryURL.path)
+                .map { $0.lowercased() })
             let knownInstanceIDs = Set(UsageProvider.allCases.map(\.instanceID)).union(providers.keys)
             for instanceID in knownInstanceIDs.sorted(by: { $0.rawValue < $1.rawValue }) {
-                let fileURL = self.providerFileURL(for: instanceID)
+                let name = "\(instanceID.rawValue).json"
+                let mayExist = files?.contains(name) ?? true
+                guard mayExist || providers[instanceID] != nil else { continue }
+                let fileURL = directoryURL.appendingPathComponent(name, isDirectory: false)
                 let buckets = providers[instanceID] ?? PlanUtilizationHistoryBuckets()
                 let unscoped = Self.sortedHistories(buckets.unscoped)
                 let accounts = Self.sortedAccounts(buckets.accounts)
                 guard !unscoped.isEmpty || !accounts.isEmpty || !buckets.sessionEquivalentWindowPairIdentities.isEmpty
                 else {
-                    try? FileManager.default.removeItem(at: fileURL)
+                    if mayExist { try? removeItem(fileURL) }
                     continue
                 }
 
@@ -313,12 +324,10 @@ struct PlanUtilizationHistoryStore: Sendable {
     private static func sortedAccounts(
         _ accounts: [String: [PlanUtilizationSeriesHistory]]) -> [String: [PlanUtilizationSeriesHistory]]
     {
-        Dictionary(
-            uniqueKeysWithValues: accounts.compactMap { accountKey, histories in
-                let sorted = Self.sortedHistories(histories)
-                guard !sorted.isEmpty else { return nil }
-                return (accountKey, sorted)
-            })
+        accounts.compactMapValues { histories in
+            let sorted = Self.sortedHistories(histories)
+            return sorted.isEmpty ? nil : sorted
+        }
     }
 
     private static func sortedHistories(_ histories: [PlanUtilizationSeriesHistory]) -> [PlanUtilizationSeriesHistory] {
@@ -332,11 +341,6 @@ struct PlanUtilizationHistoryStore: Sendable {
         }
         let dir = root.appendingPathComponent("com.steipete.codexbar", isDirectory: true)
         return dir.appendingPathComponent("history", isDirectory: true)
-    }
-
-    private func providerFileURL(for instanceID: ProviderInstanceID) -> URL {
-        let directoryURL = self.directoryURL ?? URL(fileURLWithPath: "/dev/null", isDirectory: true)
-        return directoryURL.appendingPathComponent("\(instanceID.rawValue).json", isDirectory: false)
     }
 }
 
@@ -367,77 +371,46 @@ extension ProviderHistoryDocument {
 /// Used to verify that `UsageStore.init` returns before disk I/O completes and
 /// that the history is applied exactly once after the gate opens.
 final class PlanUtilizationHistoryLoadGate: @unchecked Sendable {
-    private enum State {
-        case closed
-        case open
-        case cancelled
-    }
-
     private let lock = NSLock()
     private var continuations: [CheckedContinuation<Bool, Never>] = []
-    private var state: State = .closed
-
-    init() {}
+    private var result: Bool?
 
     var isOpen: Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.state == .open
+        self.lock.withLock { self.result == true }
     }
 
     var isCancelled: Bool {
-        self.lock.lock()
-        defer { self.lock.unlock() }
-        return self.state == .cancelled
+        self.lock.withLock { self.result == false }
     }
 
     func wait() async -> Bool {
         await withCheckedContinuation { continuation in
-            self.lock.lock()
-            switch self.state {
-            case .open:
-                self.lock.unlock()
-                continuation.resume(returning: true)
-            case .cancelled:
-                self.lock.unlock()
-                continuation.resume(returning: false)
-            case .closed:
-                self.continuations.append(continuation)
-                self.lock.unlock()
+            let result = self.lock.withLock {
+                if self.result == nil { self.continuations.append(continuation) }
+                return self.result
             }
+            if let result { continuation.resume(returning: result) }
         }
     }
 
     func open() {
-        self.lock.lock()
-        guard self.state == .closed else {
-            self.lock.unlock()
-            return
-        }
-        self.state = .open
-        let pending = self.continuations
-        self.continuations.removeAll()
-        self.lock.unlock()
-        for continuation in pending {
-            continuation.resume(returning: true)
-        }
+        self.finish(opened: true)
     }
 
-    /// Cancels this one-shot gate and resumes pending or future waiters with
-    /// `false`. Cancellation is sticky so it cannot race ahead of `wait()` and
-    /// lose the wakeup that drains the load task.
+    /// Cancellation is sticky so it cannot race ahead of wait() and lose the wakeup.
     func cancel() {
-        self.lock.lock()
-        guard self.state == .closed else {
-            self.lock.unlock()
-            return
+        self.finish(opened: false)
+    }
+
+    private func finish(opened: Bool) {
+        let pending = self.lock.withLock { () -> [CheckedContinuation<Bool, Never>] in
+            guard self.result == nil else { return [] }
+            self.result = opened
+            defer { self.continuations.removeAll() }
+            return self.continuations
         }
-        self.state = .cancelled
-        let pending = self.continuations
-        self.continuations.removeAll()
-        self.lock.unlock()
         for continuation in pending {
-            continuation.resume(returning: false)
+            continuation.resume(returning: opened)
         }
     }
 }

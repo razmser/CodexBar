@@ -149,7 +149,7 @@ struct DeepSeekUsageCostParserTests {
             includeDay: true,
             currency: "CNY")
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: self.fixtureNow,
@@ -181,7 +181,7 @@ struct DeepSeekUsageCostParserTests {
         nextMonthUTC.timeZone = TimeZone(identifier: "UTC") ?? .current
         let injectedNow = try #require(nextMonthUTC.date(from: DateComponents(year: 2026, month: 6, day: 1, hour: 12)))
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: injectedNow,
@@ -212,7 +212,7 @@ struct DeepSeekUsageCostParserTests {
             includeDay: true,
             currency: "CNY")
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: self.fixtureNow,
@@ -245,7 +245,7 @@ struct DeepSeekUsageCostParserTests {
             includeDay: false,
             currency: "CNY")
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: self.fixtureNow,
@@ -292,7 +292,7 @@ struct DeepSeekUsageCostParserTests {
             includeDay: false,
             currency: "CNY")
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: self.fixtureNow,
@@ -323,11 +323,11 @@ struct DeepSeekUsageCostParserTests {
             currency: "CNY")
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(costJSON.utf8),
-                now: fixtureNow,
-                calendar: fixtureCalendar)
+                now: self.fixtureNow,
+                calendar: self.fixtureCalendar)
         } throws: { error in
             guard case DeepSeekUsageError.parseFailed = error else { return false }
             return true
@@ -358,7 +358,7 @@ struct DeepSeekUsageCostParserTests {
             currency: "CNY")
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(costJSON.utf8))
         } throws: { error in
@@ -370,7 +370,7 @@ struct DeepSeekUsageCostParserTests {
     @Test
     func `invalid JSON fails closed`() {
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data("not json".utf8),
                 costData: Data("{}".utf8))
         } throws: { error in
@@ -394,7 +394,7 @@ struct DeepSeekUsageCostParserTests {
             includeDay: false,
             currency: "CNY")
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: self.fixtureNow,
@@ -436,7 +436,7 @@ struct DeepSeekUsageCostParserTests {
             includeDay: false,
             currency: "CNY")
 
-        let summary = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+        let summary = try DeepSeekUsageCostParser.parse(
             amountData: Data(amountJSON.utf8),
             costData: Data(costJSON.utf8),
             now: self.fixtureNow,
@@ -448,6 +448,31 @@ struct DeepSeekUsageCostParserTests {
 }
 
 extension DeepSeekUsageCostParserTests {
+    @Test
+    func `by-key totals retain empty days and combine repeated model buckets`() throws {
+        let day = Int(self.fixtureNow.timeIntervalSince1970)
+        let amount = Data("""
+        {"data":{"biz_data":{"series":[
+          {"model":"example-z","buckets":[
+            {"time":\(day - 172_800),"usage":{"UNKNOWN":42}},
+            {"time":\(day - 86400),"usage":{"REQUEST":3}},
+            {"time":\(day),"usage":{"RESPONSE_TOKEN":4}}]},
+          {"model":"example-a","buckets":[
+            {"time":\(day),"usage":{"RESPONSE_TOKEN":1}},
+            {"time":\(day),"usage":{"PROMPT_CACHE_HIT_TOKEN":3}}]}
+        ]}}}
+        """.utf8)
+        let summary = try DeepSeekUsageCostParser.parseByAPIKey(
+            amountData: amount,
+            costData: Data(#"{"data":{"biz_data":{"data":[]}}}"#.utf8),
+            now: self.fixtureNow,
+            calendar: self.fixtureCalendar)
+        #expect(summary.daily.map(\.totalTokens) == [0, 0, 8])
+        #expect(summary.daily.map(\.requestCount) == [0, 3, 0])
+        #expect(summary.topModel == "example-a")
+        #expect(summary.categoryBreakdown.map(\.tokens) == [3, 0, 5])
+    }
+
     @Test(arguments: [true, false])
     func `by-api-key series fold into daily totals`(stringKey: Bool) throws {
         let day = Int(self.fixtureNow.timeIntervalSince1970)
@@ -465,9 +490,18 @@ extension DeepSeekUsageCostParserTests {
                     "PROMPT_CACHE_HIT_TOKEN": "100",
                     "PROMPT_CACHE_MISS_TOKEN": 50,
                     "RESPONSE_TOKEN": 25,
-                    "REQUEST": 2
+                    "REQUEST": 8675,
+                    "FUNCTION_CALL": 13
                   }
                 }]
+              }],
+              "function_series": [{
+                "model": "server-tool-search",
+                "buckets": [
+                  {"time": \(day - 86400), "usage": {"FUNCTION_CALL": 2}},
+                  {"time": \(day), "usage": {"FUNCTION_CALL": "3", "REQUEST": 3}},
+                  {"time": \(day - 30 * 86400), "usage": {"FUNCTION_CALL": 20}}
+                ]
               }]
             }
           }
@@ -497,13 +531,36 @@ extension DeepSeekUsageCostParserTests {
             calendar: self.fixtureCalendar)
         #expect(summary.todayTokens == 175)
         #expect(summary.todayCost == 0.12)
-        #expect(summary.currentMonthRequestCount == 2)
+        #expect(summary.requestCount == 8678)
+        #expect(summary.currentMonthRequestCount == 8680)
+        #expect(summary.currentMonthTokens == 175)
+        #expect(summary.currentMonthCost == 0.12)
         #expect(summary.apiKeyCount == 1)
         #expect(summary.topModel == "deepseek-chat")
-        #expect(summary.daily.count == 1)
-        #expect(summary.daily[0].totalTokens == 175)
-        #expect(summary.daily[0].cost == 0.12)
+        #expect(summary.daily.count == 2)
+        #expect(summary.daily.first?.requestCount == 2)
+        #expect(summary.daily.last?.totalTokens == 175)
+        #expect(summary.daily.last?.requestCount == 8678)
+        #expect(summary.daily.last?.cost == 0.12)
         #expect(summary.period == .last30Days)
+    }
+
+    @Test
+    func `by-api-key payload without function series keeps model request counts`() throws {
+        let day = Int(self.fixtureNow.timeIntervalSince1970)
+        let amount = Data("""
+        {"data":{"biz_data":{"series":[{"model":"deepseek-chat","buckets":[
+        {"time":\(day),"usage":{"REQUEST":7,"RESPONSE_TOKEN":11}}]}]}}}
+        """.utf8)
+        let cost = Data("""
+        {"data":{"biz_data":{"data":[]}}}
+        """.utf8)
+        let summary = try DeepSeekUsageCostParser.parseByAPIKey(
+            amountData: amount, costData: cost, now: self.fixtureNow, calendar: self.fixtureCalendar)
+        #expect(summary.requestCount == 7)
+        #expect(summary.currentMonthRequestCount == 7)
+        #expect(summary.currentMonthTokens == 11)
+        #expect(summary.daily.count == 1)
     }
 
     @Test
@@ -624,7 +681,7 @@ struct DeepSeekUsageCostParserAuthorizationTests {
         """
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(costJSON.utf8))
         } throws: { error in
@@ -658,7 +715,7 @@ struct DeepSeekUsageCostParserAuthorizationTests {
         """
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(costJSON.utf8))
         } throws: { error in
@@ -677,7 +734,7 @@ struct DeepSeekUsageCostParserAuthorizationTests {
         """
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(Self.emptyCostJSON.utf8))
         } throws: { error in
@@ -700,7 +757,7 @@ struct DeepSeekUsageCostParserAuthorizationTests {
         """
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(Self.emptyCostJSON.utf8))
         } throws: { error in
@@ -726,7 +783,7 @@ struct DeepSeekUsageCostParserAuthorizationTests {
         """
 
         #expect {
-            _ = try DeepSeekUsageFetcher._parseUsageSummaryForTesting(
+            _ = try DeepSeekUsageCostParser.parse(
                 amountData: Data(amountJSON.utf8),
                 costData: Data(Self.emptyCostJSON.utf8))
         } throws: { error in

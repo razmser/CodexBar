@@ -3,7 +3,9 @@ import Foundation
 public enum QoderProviderDescriptor {
     public static let descriptor: ProviderDescriptor = Self.spec.makeDescriptor(
         credentials: Self.credentials,
-        fetchPlan: Self.fetchPlan())
+        fetchPlan: ProviderFetchPlan(
+            sourceModes: [.auto, .web],
+            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [QoderPluginFetchStrategy()] })))
     public static let spec = PluginProviderSpec(
         id: .qoder,
         displayName: "Qoder",
@@ -28,10 +30,7 @@ public enum QoderProviderDescriptor {
             menuCard: ProviderMenuCardPresentation(
                 showsPrimaryBalanceDescription: true,
                 showsSecondaryBalanceDescription: true,
-                hidesPrimaryResetWithoutDate: true),
-            menu: ProviderMenuDescriptorPresentation(
-                primaryDescriptionIsDetail: { _ in true },
-                secondaryDescriptionMode: .resetOverride)),
+                hidesPrimaryResetWithoutDate: true)),
         webSource: .init(
             settingsSection: .init(QoderProviderSettingsKey.self, cookieSettings: QoderProviderSettings.self),
             browserCookieOrder: ProviderBrowserCookieDefaults.defaultImportOrder,
@@ -59,12 +58,6 @@ public enum QoderProviderDescriptor {
         requiresManualCookieSource: true,
         cookieName: nil))
 
-    private static func fetchPlan() -> ProviderFetchPlan {
-        ProviderFetchPlan(
-            sourceModes: [.auto, .web],
-            pipeline: ProviderFetchPipeline(resolveStrategies: { _ in [QoderPluginFetchStrategy()] }))
-    }
-
     public static func dashboardURL(
         settings: ProviderSettingsSnapshot.QoderProviderSettings?,
         sourceLabel: String?) -> URL
@@ -77,10 +70,7 @@ public enum QoderProviderDescriptor {
     }
 
     public static func dashboardURL(forSourceLabel sourceLabel: String?) -> URL {
-        guard let sourceLabel, !sourceLabel.isEmpty else {
-            return QoderWebSite.international.dashboardURL
-        }
-        return QoderCookieRouting.site(for: sourceLabel).dashboardURL
+        QoderCookieRouting.site(for: sourceLabel ?? "").dashboardURL
     }
 }
 
@@ -117,6 +107,4 @@ struct QoderPluginFetchStrategy: ProviderFetchStrategy {
             loginMethod: nil))
         return self.makeResult(usage: usage, sourceLabel: source)
     }
-
-    func shouldFallback(on _: Error, context _: ProviderFetchContext) -> Bool { false }
 }

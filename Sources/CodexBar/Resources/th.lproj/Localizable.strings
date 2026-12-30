@@ -57,7 +57,6 @@
 "About" = "เกี่ยวกับ";
 "Account" = "บัญชี";
 "Accounts" = "บัญชี";
-"Accounts subtitle" = "คําบรรยายบัญชี";
 "Active" = "คล่องแคล่ว";
 "Add" = "เพิ่ม";
 "Add Workspace" = "เพิ่มพื้นที่ทํางาน";
@@ -95,10 +94,10 @@
 "Check for updates automatically" = "ตรวจสอบการอัปเดตโดยอัตโนมัติ";
 "Choose a supported browser so CodexBar can read the matching account." = "เลือกเบราว์เซอร์ที่รองรับเพื่อให้ CodexBar อ่านบัญชีที่ตรงกันได้";
 "Choose Codex workspace" = "เลือกพื้นที่ทํางาน Codex";
-"Choose Cursor account" = "เลือกบัญชี Cursor";
+"Choose Grok Build account" = "เลือกบัญชี Grok Build";
 "Choose the MiniMax host (global .io or China mainland .com)." = "เลือกโฮสต์ MiniMax (.io ทั่วโลกหรือจีนแผ่นดินใหญ่ .com)";
 "Choose which Codex account CodexBar should follow." = "เลือกบัญชี Codex CodexBar ควรติดตาม";
-"Choose which Cursor account CodexBar should use." = "เลือกบัญชี Cursor ที่ CodexBar ควรใช้";
+"Choose which Grok Build account CodexBar should use." = "เลือกบัญชี Grok Build ที่ CodexBar ควรใช้";
 "Chrome" = "Chrome";
 "Claude CLI not found" = "ไม่พบ Claude CLI";
 "Claude binary" = "Claude ไบนารี";
@@ -135,8 +134,8 @@
 "Individual credits" = "หน่วยกิตส่วนบุคคล";
 "Workspace" = "พื้นที่ทํางาน";
 "Credits history" = "ประวัติเครดิต";
-"Cursor app session expired — open Cursor to sign in again, or sign in to cursor.com in your browser." = "เซสชันของแอป Cursor หมดอายุแล้ว — เปิด Cursor เพื่อเข้าสู่ระบบอีกครั้ง หรือเข้าสู่ระบบที่ cursor.com ในเบราว์เซอร์ของคุณ";
-"Cursor login failed" = "การเข้าสู่ระบบ Cursor ล้มเหลว";
+"Grok Build app session expired — open Grok Build to sign in again, or sign in to cursor.com in your browser." = "เซสชันของแอป Grok Build หมดอายุแล้ว — เปิด Grok Build เพื่อเข้าสู่ระบบอีกครั้ง หรือเข้าสู่ระบบที่ cursor.com ในเบราว์เซอร์ของคุณ";
+"Grok Build login failed" = "การเข้าสู่ระบบ Grok Build ล้มเหลว";
 "Custom" = "กําหนดเอง";
 "Custom Path" = "เส้นทางที่กําหนดเอง";
 "Daily Routines" = "กิจวัตรประจําวัน";
@@ -145,7 +144,6 @@
 "Disable Keychain access" = "ปิดใช้งานการเข้าถึง Keychain";
 "Disabled" = "พิการ";
 "Dismiss" = "ปิด";
-"Disconnected" = "ตัดการเชื่อมต่อ";
 "Display" = "แสดง";
 "Display mode" = "โหมดการแสดงผล";
 "Done" = "เสร็จสิ้น";
@@ -156,11 +154,15 @@
 "False" = "เท็จ";
 "Fetching" = "การดึงข้อมูล";
 "Field" = "ฟิลด์";
-"Field subtitle" = "คําบรรยายของฟิลด์";
 "Finish the current managed account change before switching the system account." = "เปลี่ยนบัญชีที่จัดการปัจจุบันให้เสร็จสิ้นก่อนเปลี่ยนบัญชีระบบ";
 "Gateway region" = "ภูมิภาคเกตเวย์";
 "Gemini CLI not found" = "ไม่พบ Gemini CLI";
 "General" = "ทั่วไป";
+
+"Network proxy" = "พร็อกซีเครือข่าย";
+"Proxy (optional)" = "พร็อกซี (ไม่บังคับ)";
+"Leave empty to use the system proxy. Restart CodexBar to apply changes." = "เว้นว่างไว้เพื่อใช้พร็อกซีของระบบ เริ่ม CodexBar ใหม่เพื่อใช้การเปลี่ยนแปลง";
+"HTTP, HTTPS or SOCKS5 host:port. No proxy authentication. Remote requests fail if the proxy is unavailable. Localhost, loopback, link-local and .local destinations connect directly." = "HTTP, HTTPS หรือ SOCKS5 ในรูปแบบ host:port ไม่รองรับการยืนยันตัวตนพร็อกซี คำขอระยะไกลจะล้มเหลวหากพร็อกซีไม่พร้อมใช้งาน ปลายทาง localhost, loopback, link-local และ .local จะเชื่อมต่อโดยตรง";
 "GitHub" = "GitHub";
 "GitHub Copilot Login" = "เข้าสู่ระบบ GitHub Copilot";
 "GitHub Login" = "เข้าสู่ระบบ GitHub";
@@ -181,7 +183,6 @@
 "Local" = "ท้องถิ่น";
 "Logging" = "การบันทึก";
 "Login failed" = "เข้าสู่ระบบล้มเหลว";
-"Login timed out" = "หมดเวลาเข้าสู่ระบบ";
 "Managed Codex accounts unavailable" = "บัญชี Codex ที่มีการจัดการไม่พร้อมใช้งาน";
 "Manual" = "ด้วยตนเอง";
 "Menu bar" = "แถบเมนู";
@@ -193,7 +194,6 @@
 "No cost history data." = "ไม่มีข้อมูลประวัติค่าใช้จ่าย";
 "No data available" = "ไม่มีข้อมูล";
 "Workspaces" = "พื้นที่ทำงาน";
-"No providers selected" = "ไม่มีผู้ให้บริการที่เลือก";
 "No token accounts yet." = "ยังไม่มีบัญชีโทเค็น";
 "No usage breakdown data." = "ไม่มีข้อมูลรายละเอียดการใช้งาน";
 "None" = "ไม่มี";
@@ -220,8 +220,6 @@
 "Open token file" = "เปิดไฟล์โทเค็น";
 "OpenAI cookies" = "คุกกี้ OpenAI";
 "OpenAI web extras" = "OpenAI ความพิเศษของเว็บ";
-"Option A" = "ตัวเลือก A";
-"Option B" = "ตัวเลือก B";
 "Optional override if workspace lookup fails." = "การแทนที่ทางเลือกหากการค้นหาพื้นที่ทํางานล้มเหลว";
 "Options" = "ตัวเลือก";
 "Override auto-detection with a custom IDE base path" = "แทนที่การตรวจหาอัตโนมัติด้วยเส้นทางพื้นฐาน IDE แบบกําหนดเอง";
@@ -233,7 +231,6 @@
 "Paste token…" = "วางโทเค็น...";
 "Personal" = "ส่วนบุคคล";
 "Picker" = "หยิบ";
-"Picker subtitle" = "คําบรรยาย Picker";
 "Placeholder" = "ตัวยึดตําแหน่ง";
 "Plan" = "แผนบริการ";
 "Plan Usage" = "การใช้งานแผน";
@@ -254,7 +251,7 @@
 "Status" = "สถานะ";
 "Store multiple Abacus AI Cookie headers." = "จัดเก็บส่วนหัว Abacus AI Cookie หลายรายการ";
 "Store multiple Augment Cookie headers." = "จัดเก็บส่วนหัว Augment Cookie หลายรายการ";
-"Store multiple Cursor Cookie headers." = "จัดเก็บส่วนหัว Cursor Cookie หลายรายการ";
+"Store multiple Grok Build Cookie headers." = "จัดเก็บส่วนหัว Grok Build Cookie หลายรายการ";
 "Store multiple MiniMax Cookie headers." = "จัดเก็บส่วนหัว MiniMax Cookie หลายรายการ";
 "Store multiple Mistral Cookie headers." = "จัดเก็บส่วนหัว Mistral Cookie หลายรายการ";
 "Store multiple OpenCode Cookie headers." = "จัดเก็บส่วนหัว OpenCode Cookie หลายรายการ";
@@ -270,7 +267,6 @@
 "terminal_app_title" = "เทอร์มินัลเริ่มต้น";
 "The default Codex account on this Mac." = "บัญชี Codex เริ่มต้นบน Mac เครื่องนี้";
 "Toggle" = "สลับ";
-"Toggle subtitle" = "สลับคําบรรยาย";
 "Token" = "โทเค็น";
 "True" = "จริง";
 "Unsupported" = "ไม่รองรับ";
@@ -278,6 +274,9 @@
 "Updates unavailable in this build." = "การอัปเดตไม่พร้อมใช้งานในรุ่นนี้";
 "Usage" = "การใช้";
 "Usage breakdown" = "รายละเอียดการใช้งาน";
+"Muse CLI" = "Muse CLI";
+"OAuth" = "OAuth";
+"To request direct access, choose OAuth and click Refresh." = "หากต้องการขอสิทธิ์เข้าถึงโดยตรง ให้เลือก OAuth แล้วคลิกรีเฟรช";
 "Usage source" = "แหล่งที่มาของการใช้งาน";
 "Use Account" = "ใช้บัญชี";
 "Use international or China mainland console gateways for quota fetches." = "ใช้เกตเวย์คอนโซลระหว่างประเทศหรือจีนแผ่นดินใหญ่สําหรับการดึงข้อมูลโควต้า";
@@ -288,7 +287,6 @@
 "Website" = "เว็บไซต์";
 "Weekly token limit" = "ขีดจํากัดโทเค็นรายสัปดาห์";
 "Weekly usage" = "การใช้งานรายสัปดาห์";
-"Weekly usage unavailable for this account." = "การใช้งานรายสัปดาห์ไม่พร้อมใช้งานสําหรับบัญชีนี้";
 "Yes" = "ใช่";
 "built_format" = "สร้าง %@";
 "copilot_device_code" = "รหัสอุปกรณ์ที่คัดลอกไปยังคลิปบอร์ด: %1$@\n\n ดูได้ที่: %2$@";
@@ -299,14 +297,9 @@
 "cost_status_no_data" = "%@: ยังไม่มีข้อมูล";
 "cost_status_snapshot" = "%1$@: %2$@ · %3$@ %4$@";
 "cost_status_unsupported" = "%@: ไม่รองรับ";
-"credits_remaining" = "เครดิต: %@";
-"cursor_on_demand" = "ตามความต้องการ: %@";
-"cursor_on_demand_with_limit" = "ตามความต้องการ: %1$@ / %2$@";
-"extra_usage_format" = "การใช้งานเพิ่มเติม: %1$@ / %2$@";
 "jetbrains_detected_generate" = "ตรวจพบ: %@ ใช้ผู้ช่วย AI หนึ่งครั้งเพื่อสร้างข้อมูลโควต้า จากนั้นรีเฟรช CodexBar";
 "jetbrains_detected_select" = "ตรวจพบ: %@ เลือก IDE ที่คุณต้องการในการตั้งค่า จากนั้นรีเฟรช CodexBar";
 "last_fetch_failed_with_provider" = "การดึงข้อมูล %@ ครั้งล่าสุดล้มเหลว:";
-"last_spend" = "ใช้จ่ายครั้งล่าสุด: %@";
 "multiple_workspaces_found" = "CodexBar พบพื้นที่ทํางานหลายแห่งสําหรับ %@ โปรดเลือกพื้นที่ทํางานที่จะเพิ่ม";
 "ory_session_…=…; csrftoken=…" = "ory_session_...=...; csrftoken=...";
 "overview_choose_providers" = "เลือกผู้ให้บริการได้สูงสุด %@ ราย";
@@ -353,15 +346,13 @@
 "cost_summary_style_inline" = "อินไลน์เท่านั้น";
 "cost_summary_style_submenu" = "เมนูย่อยเท่านั้น";
 "cost_summary_style_both" = "ทั้งสอง";
-"cost_summary_style_inline_help" = "แสดงสรุปค่าใช้จ่ายในเมนูหลักโดยตรง";
-"cost_summary_style_submenu_help" = "แสดงเมนูย่อยค่าใช้จ่ายแบบละเอียดแทน";
-"cost_summary_style_both_help" = "แสดงทั้งสรุปในเมนูหลักและเมนูย่อยค่าใช้จ่ายแบบละเอียด";
 "Month to date" = "ตั้งแต่ต้นเดือนจนถึงวันนี้";
 "cost_history_window_title" = "กรอบเวลาประวัติ";
 "cost_history_days_title" = "กรอบเวลาประวัติ: %d วัน";
 "cost_comparison_periods_title" = "แสดงช่วงเปรียบเทียบที่สั้นกว่า";
 "cost_comparison_periods_subtitle" = "เพิ่มยอดรวม 7, 30 และ 90 วันเมื่ออยู่ภายในกรอบเวลาประวัติที่เลือก โดยใช้การสแกนในเครื่องเดียวกัน";
 "cost_auto_refresh_info" = "รีเฟรชอัตโนมัติ: ช่วงเวลาส่วนกลาง (ขั้นต่ำ 5 นาที) · หมดเวลา: 10 นาที";
+"claude_cli_refresh_caption" = "การรีเฟรชเบื้องหลังอาจใช้ข้อมูล CLI เดิมนานถึง 15 นาที แม้จะตั้งช่วงเวลาไว้สั้นกว่านั้น คลิกรีเฟรชเพื่อตรวจสอบทันที";
 "refresh_interval_title" = "ช่วงเวลาการรีเฟรช";
 "manual_refresh_hint" = "การรีเฟรชอัตโนมัติปิดอยู่ ใช้คําสั่งรีเฟรชของเมนู";
 "refresh_on_open_title" = "รีเฟรชเมื่อเปิดเมนู";
@@ -493,7 +484,7 @@
 "merge_icons_title" = "ผสานไอคอน";
 "merge_icons_subtitle" = "ใช้ไอคอนแถบเมนูเดียวกับตัวสลับผู้ให้บริการ";
 "merged_icon_style_title" = "รูปแบบไอคอนรวม";
-"merged_icon_style_subtitle" = "ตัวสลับจะวนแสดงผู้ให้บริการทีละราย ส่วนแบบซ้อนจะแสดงผู้ให้บริการสองรายพร้อมกัน รายละแถว";
+"merged_icon_style_subtitle" = "ตัวสลับจะวนแสดงผู้ให้บริการทีละราย ส่วนแบบซ้อนจะแสดงผู้ให้บริการสองรายพร้อมกัน รายละแถว ตาราง 2×2 แสดงผู้ให้บริการได้สูงสุดสี่รายตามลำดับที่ตั้งไว้";
 "merged_icon_style_switcher" = "ตัวสลับ";
 "merged_icon_style_stacked" = "แบบซ้อน";
 "merge_icon_stacked_top_provider_title" = "แถวบน";
@@ -617,9 +608,11 @@
 "openai_cookies_caption" = "การนําเข้าคุกกี้ + บันทึกการขูด WebKit จากความพยายามใช้คุกกี้ OpenAI ครั้งล่าสุด";
 "no_log_yet" = "ยังไม่มีบันทึก อัปเดตคุกกี้ OpenAI ในผู้ให้บริการ→ Codex เพื่อเรียกใช้การนําเข้า";
 "section_caches" = "แคช";
-"caches_caption" = "ล้างผลการสแกนค่าใช้จ่ายที่แคชไว้หรือแคชคุกกี้ของเบราว์เซอร์";
+"caches_caption" = "ล้างประวัติค่าใช้จ่ายในเครื่องหรือคุกกี้เบราว์เซอร์ที่แคชไว้";
 "clear_cookie_cache" = "ล้างแคชคุกกี้";
-"clear_cost_cache" = "ล้างแคชต้นทุน";
+"clear_cost_cache" = "ล้างประวัติค่าใช้จ่าย";
+"clear_cost_cache_confirmation" = "ล้างประวัติค่าใช้จ่ายของทุกบัญชีหรือไม่";
+"clear_cost_cache_warning" = "ไม่สามารถกู้คืนค่าใช้จ่ายจากเซสชันและไฟล์บีบอัดของ Codex ที่หายไปหรืออ่านไม่ได้";
 "section_notifications" = "การแจ้งเตือน";
 "notifications_caption" = "ทริกเกอร์การแจ้งเตือนการทดสอบสําหรับกรอบเวลาเซสชัน 5 ชั่วโมง (หมด /restored)";
 "post_depleted" = "โพสต์หมด";
@@ -657,14 +650,7 @@
 "metric_mistral_monthly_plan" = "แผนการสมัครสมาชิกรายเดือน";
 
 /* Display modes */
-"display_mode_percent" = "เปอร์เซ็นต์";
 "display_mode_pace" = "ก้าว";
-"display_mode_both" = "ทั้งสองอย่าง";
-"display_mode_reset_time" = "รีเซ็ตเวลา";
-"display_mode_percent_desc" = "แสดงเปอร์เซ็นต์ที่เหลือ /used (เช่น 45%)";
-"display_mode_pace_desc" = "แสดงตัวบ่งชี้อัตราการก้าว (เช่น +5%)";
-"display_mode_both_desc" = "แสดงทั้งเปอร์เซ็นต์และความเร็ว (เช่น 45% · +5%)";
-"display_mode_reset_time_desc" = "แสดงเวลารีเซ็ตสําหรับเมตริกที่เลือก (เช่น ↻ 15:56 น.)";
 
 /* Provider status */
 "status_operational" = "การดําเนินงาน";
@@ -699,15 +685,11 @@
 "No JetBrains IDE with AI Assistant detected. Install a JetBrains IDE and enable AI Assistant." = "ตรวจไม่พบ JetBrains IDE ที่มี AI Assistant ติดตั้ง JetBrains IDE และเปิดใช้งาน AI Assistant";
 "z.ai API token not found. Set apiKey in ~/.codexbar/config.json or Z_AI_API_KEY." = "ไม่พบโทเค็น z.ai API ตั้งค่า apiKey เป็น ~/.codexbar/config.json หรือ Z_AI_API_KEY";
 "Missing DeepSeek API key." = "ไม่มีคีย์ DeepSeek API";
-"All Systems Operational" = "ทุกระบบทํางาน";
 "Last 30 days" = "30 วันที่ผ่านมา";
 "This month" = "เดือนนี้";
 "Store multiple OpenAI API keys." = "จัดเก็บปุ่ม OpenAI API หลายปุ่ม";
 "Admin API key" = "คีย์ API ของผู้ดูแลระบบ";
 "Open billing" = "การเรียกเก็บเงินแบบเปิด";
-"Google accounts" = "บัญชี Google";
-"Store multiple Antigravity Google OAuth accounts for quick switching." = "จัดเก็บบัญชี Antigravity Google OAuth หลายบัญชีเพื่อการสลับอย่างรวดเร็ว";
-"Add Google Account" = "เพิ่มบัญชี Google";
 "Open Token Plan" = "เปิดแผนโทเค็น";
 "Text Generation" = "การสร้างข้อความ";
 "Text to Speech" = "ข้อความเป็นคําพูด";
@@ -715,7 +697,7 @@
 "Image Generation" = "การสร้างภาพ";
 "No local data found" = "ไม่พบข้อมูลในเครื่อง";
 "Credits unavailable; keep Codex running to refresh." = "ไม่มีเครดิต Codex ทํางานต่อไปเพื่อรีเฟรช";
-"No available fetch strategy for minimax." = "ไม่มีกลยุทธ์การดึงข้อมูลสําหรับ minimax";
+"Check the usage source and sign-in details for %@." = "ตรวจสอบแหล่งข้อมูลการใช้งานและรายละเอียดการลงชื่อเข้าใช้ของ %@";
 "No OpenCode session cookies found in browsers." = "ไม่พบคุกกี้เซสชัน OpenCode ในเบราว์เซอร์";
 "Today" = "วันนี้";
 "Today tokens" = "โทเค็นวันนี้";
@@ -752,8 +734,6 @@
 "Updated just now" = "อัปเดตเมื่อเร็ว ๆ นี้";
 "Projected empty in %@" = "คาดการณ์ว่างเปล่าเป็น %@";
 "Runs out in %@" = "หมดใน %@";
-"Pace: %@" = "ก้าว: %@";
-"Pace: %@ · %@" = "เพซ: %@ · %@";
 "%@ · %@" = "%@ · %@";
 "(%d%% risk)" = "(%d%% ความเสี่ยงในการหมด)";
 "%d%% in deficit" = "%d%% ขาดดุล";
@@ -789,7 +769,6 @@
 "No usage breakdown data available." = "ไม่มีข้อมูลรายละเอียดการใช้งาน";
 
 "Today: %@ · %@ tokens" = "วันนี้: %@ · 2 min · 2 min · ฟาร์ฮาน โทเค็น %@";
-"Today: %@" = "วันนี้: %@";
 "Est. total (%@): %@" = "รวมโดยประมาณ (%@): %@";
 "Hover a bar for details" = "วางเมาส์เหนือแถบเพื่อดูรายละเอียด";
 "%@: %@ · %@ tokens" = "%@: %@ · โทเค็น %@";
@@ -799,7 +778,6 @@
 "Login with Google" = "เข้าสู่ระบบด้วย Google";
 
 /* Popup panels */
-"No usage configured." = "ไม่มีการกําหนดค่าการใช้งาน";
 "Quota" = "โควต้า";
 "Daily quota" = "โควต้ารายวัน";
 "Total" = "รวม";
@@ -872,9 +850,7 @@
 "output" = "เอาท์พุท";
 "Requests" = "คําขอ";
 "Reported by Mistral billing usage." = "รายงานโดย Mistral การเรียกเก็บเงิน";
-"Google OAuth" = "Google OAuth";
 "Add accounts via GitHub OAuth Device Flow on the selected host." = "เพิ่มบัญชีผ่าน GitHub OAuth Device Flow บนโฮสต์ที่เลือก";
-"Stores each signed-in Google account for quick Antigravity switching. Uses Antigravity.app OAuth when available, or ANTIGRAVITY_OAUTH_CLIENT_ID and ANTIGRAVITY_OAUTH_CLIENT_SECRET as an override." = "จัดเก็บบัญชี Google ที่ลงชื่อเข้าใช้แต่ละบัญชีเพื่อการสลับ Antigravity อย่างรวดเร็ว ใช้ Antigravity.app OAuth เมื่อพร้อมใช้งาน หรือ ANTIGRAVITY_OAUTH_CLIENT_ID และ ANTIGRAVITY_OAUTH_CLIENT_SECRET เป็นการแทนที่";
 "Manual cleanup: past sessions" = "การล้างข้อมูลด้วยตนเอง: เซสชันที่ผ่านมา";
 "Clearing removes past resume, continue, and rewind history." = "การล้างข้อมูลจะลบประวัติการทํางานต่อ ดําเนินการต่อ และย้อนกลับในอดีต";
 "Manual cleanup: file checkpoints" = "การล้างข้อมูลด้วยตนเอง: จุดตรวจสอบไฟล์";
@@ -940,8 +916,9 @@
 "Access key ID" = "รหัสคีย์การเข้าถึง";
 "Add Account" = "เพิ่มบัญชี";
 "Adding Account…" = "การเพิ่มบัญชี...";
-"Antigravity login failed" = "การเข้าสู่ระบบ Antigravity ล้มเหลว";
-"Antigravity login timed out" = "Antigravity เข้าสู่ระบบหมดเวลา";
+"Weekly limit reached" = "ถึงขีดจำกัดรายสัปดาห์แล้ว";
+"antigravity_cli_install" = "ติดตั้งหรืออัปเดต Antigravity CLI เป็น agy v1.5.22 หรือใหม่กว่า";
+"antigravity_cli_run_command" = "เรียกใช้ %@ ในเทอร์มินัล แล้วรีเฟรช CodexBar";
 "Auth source" = "แหล่งที่มาของการตรวจสอบสิทธิ์";
 "Automatic imports browser cookies from Xiaomi MiMo." = "นําเข้าคุกกี้เบราว์เซอร์โดยอัตโนมัติจาก Xiaomi MiMo";
 "Automatic imports Windsurf session data from Chromium browser localStorage." = "นําเข้าข้อมูลเซสชัน Windsurf โดยอัตโนมัติจากเบราว์เซอร์ Chromium localStorage";
@@ -978,8 +955,7 @@
 "CodexBar will ask macOS Keychain for your OpenAI cookie header so it can fetch Codex dashboard extras. Click OK to continue." = "CodexBar จะขอให้ macOS Keychain ป้อนส่วนหัวของคุกกี้ OpenAI ของคุณเพื่อให้สามารถดึงข้อมูลพิเศษ Codex แดชบอร์ดได้ คลิก ตกลง เพื่อดําเนินการต่อ";
 "CodexBar will ask macOS Keychain for your Synthetic API key so it can fetch usage. Click OK to continue." = "CodexBar จะขอคีย์ Synthetic API macOS Keychain เพื่อให้สามารถดึงข้อมูลการใช้งานได้ คลิก ตกลง เพื่อดําเนินการต่อ";
 "CodexBar will ask macOS Keychain for your z.ai API token so it can fetch usage. Click OK to continue." = "CodexBar จะขอโทเค็น z.ai API ของคุณจาก macOS Keychain เพื่อให้สามารถดึงข้อมูลการใช้งานได้ คลิก ตกลง เพื่อดําเนินการต่อ";
-"Could not open Cursor login in your browser." = "ไม่สามารถเปิด Cursor เข้าสู่ระบบในเบราว์เซอร์ของคุณ";
-"Could not open browser for Antigravity" = "ไม่สามารถเปิดเบราว์เซอร์สําหรับ Antigravity";
+"Could not open Grok Build login in your browser." = "ไม่สามารถเปิด Grok Build เข้าสู่ระบบในเบราว์เซอร์ของคุณ";
 "Credits used" = "เครดิตที่ใช้";
 "Day" = "วัน";
 "Deployment" = "การปรับใช้";
@@ -988,7 +964,6 @@
 "Sorted alphabetically (enabled first) — click to use your custom order" = "เรียงตามตัวอักษรแล้ว (ที่เปิดใช้ก่อน) — คลิกเพื่อใช้ลำดับที่กำหนดเอง";
 "Endpoint" = "ปลายทาง";
 "Enterprise host" = "โฮสต์องค์กร";
-"Extra usage balance: %@" = "ยอดการใช้งานเพิ่มเติม: %@";
 "Keychain Access Required" = "Keychain ต้องเข้าถึง";
 "keychain_prompt_learn_more" = "ดูเพิ่มเติม…";
 "keychain_prompt_privacy_note" = "macOS เป็นผู้จัดการการป้อนรหัสผ่านเข้าสู่ระบบ Mac ไม่ใช่ CodexBar คุณปิดการเข้าถึง Keychain ได้ทุกเมื่อใน การตั้งค่า → ขั้นสูง";
@@ -1011,7 +986,6 @@
 "Open T3 Chat Settings" = "เปิดการตั้งค่า T3 Chat";
 "Open Volcengine Ark Console" = "เปิดคอนโซล Volcengine Ark";
 "Open projects" = "เปิดโปรเจ็กต์";
-"Open this URL manually to continue login:\n\n%@" = "เปิด URL นี้ด้วยตนเองเพื่อเข้าสู่ระบบต่อ:\n\n%@";
 "Optional organization ID for accounts linked to multiple Anthropic organizations." = "รหัสองค์กรที่ไม่บังคับสําหรับบัญชีที่เชื่อมโยงกับองค์กร Anthropic หลายองค์กร";
 "Optional. Applies to the configured Admin API key; selected token accounts do not inherit OPENAI_PROJECT_ID." = "ไม่บังคับ นําไปใช้กับคีย์ API ผู้ดูแลระบบที่กําหนดค่าไว้ บัญชีโทเค็นที่เลือกจะไม่สืบทอด OPENAI_PROJECT_ID";
 "Optional. Enter your GitHub Enterprise host, for example octocorp.ghe.com. Leave blank for github.com." = "ไม่บังคับ ป้อนโฮสต์ GitHub Enterprise ของคุณ เช่น octocorp.ghe.com เว้นว่างไว้ github.com";
@@ -1034,7 +1008,6 @@
 "Paste a full cookie header or the %@ value." = "วางส่วนหัวของคุกกี้แบบเต็มหรือค่า %@";
 "Paste a Cookie header or full cURL capture from T3 Chat settings." = "วางส่วนหัวของคุกกี้หรือการจับภาพ cURL แบบเต็มจากการตั้งค่า T3 Chat";
 "Paste the Cookie header from a request to admin.mistral.ai. Must contain an ory_session_* cookie." = "วางส่วนหัวคุกกี้จากคําขอไปยัง admin.mistral.ai ต้องมีคุกกี้ ory_session_*";
-"Paste the Oasis-Token from a logged-in browser session on platform.stepfun.com." = "วาง Oasis-Token จากเซสชันเบราว์เซอร์ที่เข้าสู่ระบบบน platform.stepfun.com";
 "Paste the %@ JSON bundle from %@." = "วางชุด %@ JSON จาก %@";
 "Paste the %@ value or a full Cookie header." = "วางค่า %@ หรือส่วนหัวของคุกกี้แบบเต็ม";
 "Personal account" = "บัญชีส่วนตัว";
@@ -1052,7 +1025,7 @@
 "Service" = "บริการ";
 "Show or hide Kiro credits, percent, or both next to the menu bar icon." = "แสดงหรือซ่อนเครดิต เปอร์เซ็นต์ หรือทั้งสองอย่าง Kiro ถัดจากไอคอนแถบเมนู";
 "Show usage for organizations you belong to. Personal account is always shown." = "แสดงการใช้งานสําหรับองค์กรที่คุณเป็นสมาชิก บัญชีส่วนตัวจะแสดงอยู่เสมอ";
-"Sign in to cursor.com in your browser, then refresh Cursor in CodexBar." = "ลงชื่อเข้าใช้ cursor.com ในเบราว์เซอร์ แล้วรีเฟรช Cursor ใน CodexBar";
+"Sign in to cursor.com in your browser, then refresh Grok Build in CodexBar." = "ลงชื่อเข้าใช้ cursor.com ในเบราว์เซอร์ แล้วรีเฟรช Grok Build ใน CodexBar";
 "Simulated error text" = "ข้อความแสดงข้อผิดพลาดจําลอง";
 "StepFun platform account (phone number or email)." = "StepFun บัญชีแพลตฟอร์ม (หมายเลขโทรศัพท์หรืออีเมล)";
 "Stored in ~/.codexbar/config.json." = "เก็บไว้ใน ~/.codexbar/config.json.";
@@ -1068,9 +1041,8 @@
 "T3 Chat cookie" = "คุกกี้ T3 Chat";
 "Team mode" = "โหมดทีม";
 "That account is no longer available in CodexBar. Refresh the account list and try again." = "บัญชีนั้นไม่พร้อมใช้งานใน CodexBar อีกต่อไป รีเฟรชรายการบัญชีแล้วลองอีกครั้ง";
-"The browser login did not complete in time. Try Antigravity login again." = "การเข้าสู่ระบบเบราว์เซอร์ไม่เสร็จสมบูรณ์ทันเวลา ลองเข้าสู่ระบบ Antigravity อีกครั้ง";
-"Timed out waiting for Cursor login. %@" = "หมดเวลารอการเข้าสู่ระบบ Cursor %@";
-"Timed out waiting for Cursor login. %@ Last error: %@" = "หมดเวลารอการเข้าสู่ระบบ Cursor %@ ข้อผิดพลาดล่าสุด: %@";
+"Timed out waiting for Grok Build login. %@" = "หมดเวลารอการเข้าสู่ระบบ Grok Build %@";
+"Timed out waiting for Grok Build login. %@ Last error: %@" = "หมดเวลารอการเข้าสู่ระบบ Grok Build %@ ข้อผิดพลาดล่าสุด: %@";
 "Today requests" = "คําขอวันนี้";
 "Total (30d): %@ credits" = "รวม (30d): %@ หน่วยกิต";
 "Username" = "ชื่อผู้ใช้";
@@ -1098,6 +1070,7 @@
 "language_persian" = "فارسی";
 "language_thai" = "ไทย";
 "language_galician" = "Galego";
+"language_czech" = "Čeština";
 "Limit Reset Credits" = "เครดิตรีเซ็ตขีดจำกัด";
 "1 available" = "1 รายการ";
 "%d available" = "%d รายการ";
@@ -1134,9 +1107,9 @@
 "Share AI Usage" = "แชร์การใช้งาน AI";
 "Share Stats…" = "แชร์สถิติ…";
 "Stats copied" = "คัดลอกสถิติแล้ว";
-"Finish switching to a different Cursor account in your browser, then try again." = "สลับไปยังบัญชี Cursor อื่นในเบราว์เซอร์ให้เสร็จ แล้วลองอีกครั้ง";
-"Timed out waiting for Cursor account switch. %@" = "หมดเวลารอการสลับบัญชี Cursor %@";
-"Timed out waiting for Cursor account switch. %@ Last error: %@" = "หมดเวลารอการสลับบัญชี Cursor %@ ข้อผิดพลาดล่าสุด: %@";
+"Finish switching to a different Grok Build account in your browser, then try again." = "สลับไปยังบัญชี Grok Build อื่นในเบราว์เซอร์ให้เสร็จ แล้วลองอีกครั้ง";
+"Timed out waiting for Grok Build account switch. %@" = "หมดเวลารอการสลับบัญชี Grok Build %@";
+"Timed out waiting for Grok Build account switch. %@ Last error: %@" = "หมดเวลารอการสลับบัญชี Grok Build %@ ข้อผิดพลาดล่าสุด: %@";
 
 /* Spend dashboard */
 "tab_usage_spend" = "การใช้งานและค่าใช้จ่าย";
@@ -1169,7 +1142,6 @@
 "%d hours of usage data across 1 service" = "ข้อมูลการใช้งาน %d ชั่วโมง จาก 1 บริการ";
 "1 hour of usage data across %d services" = "ข้อมูลการใช้งาน 1 ชั่วโมง จาก %d บริการ";
 "≈%d full 5h windows of weekly left · %d windows until reset" = "เหลือโควตารายสัปดาห์ ≈%d ช่วงเต็ม 5 ชม. · อีก %d ช่วงจนรีเซ็ต";
-"Weekly can run out ≈%d windows early" = "โควตารายสัปดาห์อาจหมดเร็วขึ้น ≈%d ช่วง";
 "Estimated: %@" = "โดยประมาณ: %@";
 "session_quota_estimate_value_format" = "%1$@ %2$@";
 "session quota" = "โควตาเซสชัน";
@@ -1505,7 +1477,6 @@
 "Allow reading Claude Code's credentials" = "อนุญาตให้อ่านข้อมูลรับรองของ Claude Code";
 "Amp CLI" = "Amp CLI";
 "Authentication" = "การรับรองความถูกต้อง";
-"Auto skips agy reports without account identity for selected or injected Google accounts. Try Local API / agy CLI to use the local app or agy's signed-in account, which may differ." = "ข้ามรายงาน agy โดยอัตโนมัติโดยไม่มีข้อมูลประจำตัวของบัญชีสำหรับบัญชี Google ที่เลือกหรือแทรก ลองใช้ Local API / agy CLI เพื่อใช้แอปในเครื่องหรือบัญชีที่ลงชื่อเข้าใช้ของ agy ซึ่งอาจแตกต่างออกไป";
 "Auto tries a Factory API key first, then falls back to cookies/WorkOS on auth or recoverable API failures." = "Auto ลองใช้คีย์ Factory API ก่อน จากนั้นจึงย้อนกลับไปที่ cookies/WorkOS เมื่อการตรวจสอบสิทธิ์หรือความล้มเหลวของ API ที่กู้คืนได้";
 "Auto tries the Amp CLI, access token, then browser cookies." = "อัตโนมัติจะลองใช้ Amp CLI เข้าถึง โทเค็น จากนั้นจึงใช้เบราว์เซอร์ cookies";
 "Auto tries the Grok CLI, SuperGrok OAuth, browser cookies, then bearer gRPC." = "Auto ลองใช้ Grok CLI, SuperGrok OAuth, เบราว์เซอร์ cookies จากนั้นผู้ถือ gRPC";
@@ -1561,8 +1532,8 @@
 "Create a key at app.fireworks.ai/settings. The same key authorizes billing reads." = "สร้างคีย์ที่ app.fireworks.ai/settings. คีย์เดียวกันนี้อนุญาตให้อ่านการเรียกเก็บเงิน";
 "Credits + percent" = "เครดิต และเปอร์เซ็นต์ที่เหลืออยู่";
 "Credits left" = "เครดิต ที่เหลือ";
-"Cursor-metered" = "การใช้งานแบบมิเตอร์ใน Cursor";
-"Cursor-metered: %@ (%@)" = "มิเตอร์ Cursor: %1$@ (%2$@)";
+"Grok Build-metered" = "การใช้งานแบบมิเตอร์ใน Grok Build";
+"Grok Build-metered: %@ (%@)" = "มิเตอร์ Grok Build: %1$@ (%2$@)";
 "DATA THROUGH %@" = "ข้อมูลถึง %@";
 "Daily usage" = "การใช้งานรายวัน";
 "Default uses AZURE_OPENAI_API_VERSION when set." = "ค่าเริ่มต้นจะใช้ AZURE_OPENAI_API_VERSION เมื่อตั้งค่า";
@@ -1608,7 +1579,6 @@
 "Local Wayfinder gateway. Read-only polling of health, routing split, and savings — prompts are never read or sent." = "เกตเวย์ Wayfinder โลคัล การโพลความสมบูรณ์ การแยกเส้นทาง และการประหยัดแบบอ่านอย่างเดียว จะไม่อ่านหรือส่งพรอมต์เลย";
 "Local session cost estimates" = "การประมาณการต้นทุนเซสชันในพื้นที่";
 "Login Failed" = "การเข้าสู่ระบบล้มเหลว";
-"Login Successful" = "เข้าสู่ระบบสำเร็จ";
 "Low Power Mode" = "โหมดพลังงานต่ำ";
 "Managed Codex account data is unavailable." = "ข้อมูลบัญชี Codex ที่จัดการไม่พร้อมใช้งาน";
 "Managed Codex login in progress…" = "กำลังดำเนินการเข้าสู่ระบบ Codex ที่มีการจัดการ...";
@@ -1726,7 +1696,6 @@
 "Request quota" = "ขอ โควต้า";
 "Requesting login…" = "กำลังขอเข้าสู่ระบบ...";
 "Required. Enter a regular API key or a Management API key here. Management keys also enable account Activity on the official OpenRouter API." = "จำเป็น ป้อนคีย์ API ปกติหรือคีย์การจัดการ API ที่นี่ คีย์การจัดการยังเปิดใช้งานกิจกรรมบัญชีใน OpenRouter API อย่างเป็นทางการ";
-"Reset: %@" = "รีเซ็ต: %@";
 "Resets every 5 hours" = "รีเซ็ตทุกๆ 5 ชั่วโมง";
 "Resets in" = "รีเซ็ตเข้า";
 "Runs out" = "คาดว่าจะหมด";
@@ -1800,8 +1769,6 @@
 "Weekly (7-day)" = "รายสัปดาห์ (7 วัน)";
 "When on, runs automatic provider, local usage, and storage refreshes no more often than every 30 minutes. Manual refresh remains available. Automatic follows the system Low Power Mode setting." = "เมื่อเปิดใช้งาน จะเรียกใช้ผู้ให้บริการอัตโนมัติ การใช้งานภายในเครื่อง และพื้นที่เก็บข้อมูลจะรีเฟรชไม่บ่อยเกินทุกๆ 30 นาที การรีเฟรชด้วยตนเองยังคงอยู่ อัตโนมัติตามการตั้งค่าโหมดพลังงานต่ำของระบบ";
 "Without configured API credentials, install and authenticate 'arkcli' for Coding/Agent Plan usage. Existing API credentials remain authoritative." = "หากไม่มีการกำหนดค่าข้อมูลประจำตัว API ให้ติดตั้งและรับรองความถูกต้อง 'arkcli' สำหรับการใช้งานแผนการเข้ารหัส/ตัวแทน ข้อมูลรับรอง API ที่มีอยู่ยังคงเชื่อถือได้";
-"You can close this window and return to CodexBar." = "คุณสามารถปิดหน้าต่างนี้และกลับสู่ CodexBar ได้";
-"You can close this window and try again." = "คุณสามารถปิดหน้าต่างนี้แล้วลองอีกครั้ง";
 "ZoomMate capture" = "การจับภาพ ZoomMate";
 "a1.small-equivalent hours" = "ชั่วโมงที่เทียบเท่ากับ a1.small";
 "after reset" = "หลังจากรีเซ็ต";
@@ -1958,6 +1925,7 @@
 "https://api.aixy-gateway.com" = "https://api.aixy-gateway.com";
 "Prompts" = "แจ้ง";
 "Session cookies" = "เซสชัน cookies";
+"All saved sessions use the same User-Agent." = "เซสชันที่บันทึกไว้ทั้งหมดใช้ User-Agent เดียวกัน";
 "Store multiple TypeSafe Cookie headers." = "เก็บส่วนหัว TypeSafe Cookie หลายรายการ";
 "Base" = "ฐาน";
 "T3 Chat cost summary is not supported." = "ไม่รองรับการสรุปต้นทุน T3 Chat";
@@ -1988,6 +1956,7 @@
 "Current" = "ปัจจุบัน";
 "Refill" = "เติมเงิน";
 "Monthly credits" = "เครดิต รายเดือน";
+"No cap" = "ไม่มีขีดจำกัด";
 "Nous Portal cost summary is not available." = "ไม่มีสรุปต้นทุนพอร์ทัล Nous";
 "Rolling" = "กลิ้ง";
 "Voices" = "เสียง";
@@ -2033,8 +2002,8 @@
 "Atlas Cloud API key" = "คีย์ Atlas Cloud API";
 "Saved in CodexBar's local config file. Or set ATLASCLOUD_API_KEY." = "บันทึกในไฟล์กำหนดค่าในเครื่องของ CodexBar หรือตั้งค่า ATLASCLOUD_API_KEY";
 "Five-hour quota" = "โควต้า ห้าชั่วโมง";
-"Weekly tokens" = "โทเค็น รายสัปดาห์";
 "Synthetic cost summary is not supported." = "ไม่รองรับการสรุปต้นทุน Synthetic";
+"Unlimited" = "ไม่จำกัด";
 "Add-on credits" = "อุปกรณ์เสริม เครดิต";
 "Store multiple Replicate Cookie headers." = "เก็บส่วนหัว Replicate Cookie หลายรายการ";
 "Fuel Pack" = "ชุดเชื้อเพลิง";
@@ -2060,10 +2029,8 @@
 "https://bifrost.example.com" = "https://bifrost.example.com";
 "Store multiple Ollama Cookie headers or session values." = "เก็บส่วนหัวหรือค่าเซสชัน Ollama Cookie หลายรายการ";
 "Cookie header or bare session value" = "ส่วนหัว Cookie หรือค่าเซสชันเปล่า";
-"Antigravity OAuth credentials JSON" = "ข้อมูลประจำตัว Antigravity OAuth JSON";
 "Gemini Models" = "รุ่น Gemini";
 "Claude and GPT" = "Claude และ GPT";
-"antigravity-cli-usage" = "antigravity-cli-usage";
 "antigravity-cli-version" = "antigravity-cli-version";
 "Personal budget" = "งบประมาณส่วนบุคคล";
 "Team budget" = "งบประมาณทีม";
@@ -2097,6 +2064,7 @@
 "ZenMux cost history is not exposed by the Management API." = "ประวัติต้นทุน ZenMux ไม่ได้รับการเปิดเผยโดยฝ่ายบริหาร API";
 "Stored in ~/.codexbar/config.json. Standard ZenMux inference API keys are not supported." = "เก็บไว้ใน ~/.codexbar/config.json ไม่สนับสนุนคีย์การอนุมาน ZenMux มาตรฐาน API";
 "ZenMux management key…" = "คีย์การจัดการ ZenMux...";
+"Included API" = "โควตา API ที่รวมในแพ็กเกจ";
 "Monthly Plan" = "แผนการสมัครสมาชิกรายเดือน";
 "Reads key quota, subscription limits, usage, and wallet balance from /v1/usage." = "อ่านคีย์ โควต้า ขีดจำกัดการสมัครสมาชิก การใช้งาน และยอดคงเหลือในกระเป๋าสตางค์จาก /v1/usage";
 "sub2api spend is reported by its usage API." = "การใช้จ่ายของ sub2api ถูกรายงานตามการใช้งาน API";
@@ -2159,7 +2127,7 @@
 
 "Add folder…" = "เพิ่มโฟลเดอร์…";
 "Additional Gemini profile homes" = "ไดเรกทอรีหลักเพิ่มเติมของโปรไฟล์ Gemini";
-"Optional. Select each profile's .gemini folder to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "ไม่บังคับ เลือกโฟลเดอร์ .gemini ของแต่ละโปรไฟล์เพื่อรวมประวัติการใช้โทเค็นและค่าใช้จ่ายในเครื่อง โดยจะรวมไดเรกทอรีหลักเริ่มต้นไว้เสมอ การตั้งค่านี้ไม่เปลี่ยนการลงชื่อเข้าใช้หรือโควตา";
+"Optional. Select each profile's Gemini folder (usually .gemini; for T3 Code, the profile folder containing antigravity-acp) to combine local token and cost history. The primary home is always included. Does not change sign-in or quotas." = "ไม่บังคับ เลือกโฟลเดอร์ Gemini ของแต่ละโปรไฟล์ (ปกติคือ .gemini ส่วน T3 Code คือโฟลเดอร์โปรไฟล์ที่มี antigravity-acp) เพื่อรวมประวัติการใช้โทเค็นและค่าใช้จ่ายในเครื่อง โดยจะรวมไดเรกทอรีหลักเริ่มต้นไว้เสมอ การตั้งค่านี้ไม่เปลี่ยนการลงชื่อเข้าใช้หรือโควตา";
 
 /* Selected browser profile */
 "Browser profile" = "โปรไฟล์เบราว์เซอร์";
@@ -2581,6 +2549,11 @@
 "Tripo is rate limiting requests. Try again later." = "Tripo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "Tripo request failed. Try refreshing later." = "คำขอ Tripo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Tripo returned an unrecognized response. Update CodexBar and try again." = "Tripo ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"Meshy" = "Meshy";
+"Show Meshy usage" = "แสดงการใช้งาน Meshy";
+"Meshy is rate limiting requests. Try again later." = "Meshy กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Meshy request failed. Try refreshing later." = "คำขอ Meshy ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Meshy returned an unrecognized response. Update CodexBar and try again." = "Meshy ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 
 /* Provider setup guidance. */
 "Authorize GitHub's device code to save a Copilot token account." = "อนุญาตรหัสอุปกรณ์ของ GitHub เพื่อบันทึกบัญชีโทเค็น Copilot";
@@ -2629,11 +2602,15 @@
 "TrustedRouter request failed. Try refreshing later." = "คำขอ TrustedRouter ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "TrustedRouter returned an unrecognized response. Update CodexBar and try again." = "TrustedRouter ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
 "MiMo returned an unrecognized response. Update CodexBar and try again." = "MiMo ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"International" = "ต่างประเทศ";
 "China mainland" = "จีนแผ่นดินใหญ่";
 "Singapore" = "สิงคโปร์";
 "MiMo is rate limiting requests. Try again later." = "MiMo กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "MiMo request failed. Try refreshing later." = "คำขอ MiMo ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Skip cost refresh" = "ข้ามการรีเฟรชค่าใช้จ่าย";
+"Grok Build" = "Grok Build";
+"No Grok Build cost usage found. Sign in to Grok Build in your browser or the Grok Build app." = "ไม่พบข้อมูลค่าใช้จ่ายของ Grok Build ลงชื่อเข้าใช้ Grok Build ในเบราว์เซอร์หรือแอป Grok Build";
+"Show Grok Build usage" = "แสดงการใช้งาน Grok Build";
 
 "Large models (monthly)" = "โมเดลขนาดใหญ่ (รายเดือน)";
 "Google requires browser verification. Open gemini.google.com/usage in your signed-in browser, then refresh." = "Google กำหนดให้ยืนยันผ่านเบราว์เซอร์ เปิด gemini.google.com/usage ในเบราว์เซอร์ที่คุณลงชื่อเข้าใช้อยู่ แล้วรีเฟรช";
@@ -2646,6 +2623,18 @@
 "Morse is rate limiting requests. Try again later." = "Morse กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
 "Morse request failed. Try refreshing later." = "คำขอ Morse ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
 "Morse returned an unrecognized response. Update CodexBar and try again." = "Morse ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"Higgsfield" = "Higgsfield";
+"Show Higgsfield usage" = "แสดงการใช้งาน Higgsfield";
+"Run higgsfield auth login and select a workspace with higgsfield workspace set <id>." = "เรียกใช้ higgsfield auth login แล้วเลือกพื้นที่ทำงานด้วย higgsfield workspace set <id>";
+"Higgsfield is rate limiting requests. Try again later." = "Higgsfield กำลังจำกัดความถี่ของคำขอ ลองอีกครั้งในภายหลัง";
+"Higgsfield request failed. Try refreshing later." = "คำขอ Higgsfield ล้มเหลว ลองรีเฟรชอีกครั้งในภายหลัง";
+"Higgsfield returned an unrecognized response. Update CodexBar and try again." = "Higgsfield ส่งการตอบกลับที่ไม่รู้จัก โปรดอัปเดต CodexBar แล้วลองอีกครั้ง";
+"Google AI Ultra" = "Google AI Ultra";
+"Show Google AI Ultra usage" = "แสดงการใช้งาน Google AI Ultra";
+"Monthly allowance" = "โควตารายเดือน";
+"Google AI Ultra cost summary is not available." = "สรุปค่าใช้จ่ายของ Google AI Ultra ไม่พร้อมใช้งาน";
+"Proton Lumo" = "Proton Lumo";
+"Show Proton Lumo usage" = "แสดงการใช้งาน Proton Lumo";
 "cache_savings_title" = "ยอดประหยัดจากแคชตามราคาปลีก API";
 "cache_savings_help" = "ค่าประมาณเมื่อคิดพรอมต์เดิมเป็นอินพุตปกติตามราคาปลีก API แยกจากค่าสมัครสมาชิก หากไม่ทราบระยะเวลาการเขียนแคช จะใช้อัตราหนึ่งชั่วโมง โดยไม่รวมคำขอที่ไม่มีราคาหรือไม่ได้คิดราคาตาม API";
 "cache_savings_ratio" = "ยอดประหยัด / ค่า API ของคำขอชุดเดียวกัน: %@ เท่า";
@@ -2660,6 +2649,8 @@
 "Weekly reset" = "รีเซ็ตรายสัปดาห์";
 "G W" = "G สัปดาห์";
 "C/G W" = "C/G สัปดาห์";
+"G 5h" = "G 5ชม.";
+"C/G 5h" = "C/G 5ชม.";
 "Gemini weekly" = "Gemini รายสัปดาห์";
 "Claude/GPT weekly" = "Claude/GPT รายสัปดาห์";
 "Gemini 5-hour" = "Gemini 5 ชั่วโมง";
@@ -2676,3 +2667,6 @@
 "Mistral's billing API did not return usable allowances." = "API การเรียกเก็บเงินของ Mistral ไม่ส่งคืนโควตาที่ใช้ได้";
 "Could not reach the Mistral billing API." = "ไม่สามารถเชื่อมต่อกับ API การเรียกเก็บเงินของ Mistral ได้";
 "Mistral billing budget request failed." = "คำของบประมาณการเรียกเก็บเงินของ Mistral ล้มเหลว";
+"Grok Bot: %@ charged · %d request (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
+"Grok Bot: %@ charged · %d requests (%@)" = "Grok Bot: เรียกเก็บ %1$@ · %2$d คำขอ (%3$@)";
+"Claude Code is signed out. Run `claude auth login`." = "คุณออกจากระบบ Claude Code แล้ว เรียกใช้ `claude auth login`";

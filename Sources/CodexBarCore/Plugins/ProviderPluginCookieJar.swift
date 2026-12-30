@@ -186,7 +186,7 @@ struct ProviderPluginCookieTransport: ProviderHTTPTransport {
             defer { session.finishTasksAndInvalidate() }
             return try await session.data(for: request)
         }
-        return try await Self.session.data(for: request, delegate: delegate)
+        return try await Self.session.proxyData(for: request, delegate: delegate)
     }
 
     /// A short-lived proxied copy of the isolated session, or nil when no app proxy applies.

@@ -63,16 +63,15 @@ The supported internal presentation boundary is:
 
 - `CostUsageFetcher.loadCachedCodexLocalProjectUsageSnapshot`
 - `CostUsageFetcher.loadCodexLocalProjectUsageSnapshot`
-- `CostUsageFetcher.clearCachedCodexLocalProjectUsageSnapshot`
 - `CodexLocalProjectUsageSnapshot`
 - `CodexLocalProjectUsageIndexProgress`
 
 ## Persistence contracts
 
-The Codex cost cache is:
+The native Codex usage database on macOS is stored in Application Support.
 
 ```text
-~/Library/Caches/CodexBar/cost-usage/cost-usage.sqlite
+~/Library/Application Support/CodexBar/cost-usage/cost-usage.sqlite
 ```
 
 The Workspaces sidecar is:

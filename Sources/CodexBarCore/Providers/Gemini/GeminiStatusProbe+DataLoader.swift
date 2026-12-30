@@ -25,6 +25,13 @@ extension GeminiStatusProbe {
                 guard Self.isURLSessionTimeout(error) else {
                     throw error
                 }
+                // curl does not know the app-wide proxy setting, so retrying there would reach the network directly.
+                // Gemini's own proxy is pinned in the curl config instead.
+                guard ProviderProxySettings.current.isEnabled(for: .gemini)
+                    || !ProviderNetworkProxy.appSettingCarries(request)
+                else {
+                    throw error
+                }
                 CodexBarLog.logger(LogCategories.provider(.gemini, scope: "probe"))
                     .warning("Gemini URLSession timed out; retrying with curl")
                 return try await fallback(request)

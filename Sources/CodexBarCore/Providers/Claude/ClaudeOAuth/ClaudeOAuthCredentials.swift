@@ -54,14 +54,13 @@ public enum ClaudeOAuthCredentialsStore {
     private static let legacyFileFingerprintKey = "ClaudeOAuthCredentialsFileFingerprintV2"
     private static let fileFingerprintProfileSeparator = ".profile."
     private static let credentialsFileQuarantineKeyPrefix = "ClaudeOAuthCredentialsFileQuarantineV1.profile."
-    private static let claudeKeychainPromptLock = NSLock()
-    private enum PromptAttemptResult {
+    enum PromptAttemptResult: Sendable {
         case record(ClaudeOAuthCredentialRecord)
         case noRecord
         case failure(Error)
     }
 
-    private struct PromptAttemptPolicy: Equatable {
+    struct PromptAttemptPolicy: Equatable, Sendable {
         let promptMode: String
         let readStrategy: String
 
@@ -72,29 +71,47 @@ public enum ClaudeOAuthCredentialsStore {
         }
     }
 
-    private struct PromptAttemptOutcome {
-        let generation: UInt64
+    struct PromptAttemptOutcome: Sendable {
         let requestID: UUID?
         let profileIdentifier: String
         let policy: PromptAttemptPolicy
         let result: PromptAttemptResult
     }
 
-    private static let promptAttemptOutcomeLock = NSLock()
-    private nonisolated(unsafe) static var lastPromptAttemptOutcome: PromptAttemptOutcome?
-
-    private static func readPromptAttemptOutcome() -> PromptAttemptOutcome? {
-        self.promptAttemptOutcomeLock.withLock { self.lastPromptAttemptOutcome }
+    struct PromptAttemptSnapshot: Sendable {
+        var generation: UInt64 = 0
+        var outcome: PromptAttemptOutcome?
     }
 
-    private static func writePromptAttemptOutcome(_ outcome: PromptAttemptOutcome?) {
-        self.promptAttemptOutcomeLock.withLock { self.lastPromptAttemptOutcome = outcome }
+    final class PromptAttemptState: @unchecked Sendable {
+        let lock = NSLock()
+        private let outcomeLock = NSLock()
+        private var snapshot = PromptAttemptSnapshot()
+
+        func read() -> PromptAttemptSnapshot {
+            self.outcomeLock.withLock { self.snapshot }
+        }
+
+        func complete(_ outcome: PromptAttemptOutcome?) {
+            self.outcomeLock.withLock {
+                self.snapshot.generation &+= 1
+                self.snapshot.outcome = outcome
+            }
+        }
+    }
+
+    private static let sharedPromptAttemptState = PromptAttemptState()
+    static var promptAttemptState: PromptAttemptState {
+        #if DEBUG
+        if let store = self.taskMemoryCacheStoreOverride { return store.promptAttemptState }
+        #endif
+        return self.sharedPromptAttemptState
     }
 
     private static func invalidatePromptAttemptOutcome() {
-        self.claudeKeychainPromptLock.withLock {
-            _ = ClaudeOAuthKeychainAccessGate.recordPromptAttemptCompleted()
-            self.writePromptAttemptOutcome(nil)
+        let state = self.promptAttemptState
+        state.lock.withLock {
+            state.complete(nil)
         }
     }
 
@@ -245,27 +262,37 @@ public enum ClaudeOAuthCredentialsStore {
         return MemoryCacheSnapshot(record: nil, timestamp: nil, profileIdentifier: nil, rejectedWrite: nil)
     }
 
+    @discardableResult
     private static func writeMemoryCache(
         record: ClaudeOAuthCredentialRecord?,
         timestamp: Date?,
         profileIdentifier: String?,
-        rejectedWrite: CacheWriteRecovery? = nil)
+        rejectedWrite: CacheWriteRecovery? = nil,
+        invalidating: (profile: String, request: Refresher.Request)? = nil) -> Bool
     {
+        func canReplace(_ profile: String?, _ existing: ClaudeOAuthCredentialRecord?) -> Bool {
+            guard let invalidating else { return true }
+            guard let existing, profile == invalidating.profile else { return false }
+            return invalidating.request.matches(existing.credentials, owner: existing.owner)
+        }
         #if DEBUG
         if let store = self.taskMemoryCacheStoreOverride {
+            guard canReplace(store.profileIdentifier, store.record) else { return false }
             store.record = record
             store.timestamp = timestamp
             store.profileIdentifier = profileIdentifier
             store.rejectedWrite = rejectedWrite
-            return
+            return true
         }
         #endif
         self.memoryCacheLock.lock()
+        defer { self.memoryCacheLock.unlock() }
+        guard canReplace(self.cachedProfileIdentifier, self.cachedCredentialRecord) else { return false }
         self.cachedCredentialRecord = record
         self.cacheTimestamp = timestamp
         self.cachedProfileIdentifier = profileIdentifier
         self.cachedRejectedWrite = rejectedWrite
-        self.memoryCacheLock.unlock()
+        return true
     }
 
     /// Attach only to the credential that produced the write; a later credential may already own memory.
@@ -397,15 +424,7 @@ public enum ClaudeOAuthCredentialsStore {
                 case let .found(entry):
                     do {
                         let creds = try ClaudeOAuthCredentials.parse(data: entry.data)
-                        let owner = self.resolvedCacheOwner(
-                            entry.owner ?? .claudeCLI,
-                            credentials: creds,
-                            environment: environment)
-                        let record = ClaudeOAuthCredentialRecord(
-                            credentials: creds,
-                            owner: owner,
-                            source: .cacheKeychain,
-                            historyOwnerIdentifier: entry.historyOwnerIdentifier)
+                        let record = self.cacheRecord(entry, credentials: creds, environment: environment)
                         if creds.isExpired {
                             expiredRecord = record
                         } else {
@@ -453,10 +472,7 @@ public enum ClaudeOAuthCredentialsStore {
                     if !cacheTemporarilyUnavailable {
                         ClaudeOAuthCredentialsStore.updateMemoryRejectedWrite(
                             ClaudeOAuthCredentialsStore.saveCredentialsToCache(
-                                record.credentials,
-                                historyOwnerIdentifier: record.historyOwnerIdentifier,
-                                profileIdentifier: profileIdentifier,
-                                owner: record.owner),
+                                record, profileIdentifier: profileIdentifier),
                             for: record.credentials)
                     }
                     return record
@@ -551,10 +567,9 @@ public enum ClaudeOAuthCredentialsStore {
                 environment: environment)
             _ = self.invalidateCacheIfCredentialsFileChanged(environment: environment)
             guard let requestID = ProviderRefreshRequestContext.id,
-                  let outcome = ClaudeOAuthCredentialsStore.readPromptAttemptOutcome(),
+                  let outcome = ClaudeOAuthCredentialsStore.promptAttemptState.read().outcome,
                   outcome.requestID == requestID,
                   outcome.profileIdentifier == profileIdentifier,
-                  outcome.generation == ClaudeOAuthKeychainAccessGate.promptAttemptGeneration(),
                   outcome.policy == PromptAttemptPolicy.current
             else {
                 return nil
@@ -579,27 +594,27 @@ public enum ClaudeOAuthCredentialsStore {
             #endif
             let profileIdentifier = ClaudeOAuthCredentialsStore.credentialsProfileIdentifier(
                 environment: environment)
-            let promptGeneration = ClaudeOAuthKeychainAccessGate.promptAttemptGeneration()
+            let state = ClaudeOAuthCredentialsStore.promptAttemptState
+            let promptGeneration = state.read().generation
             let refreshRequestID = ProviderRefreshRequestContext.id
             #if DEBUG
             ClaudeOAuthCredentialsStore.taskBeforeClaudeKeychainPromptLockOverride?()
             #endif
 
             do {
-                ClaudeOAuthCredentialsStore.claudeKeychainPromptLock.lock()
-                defer { ClaudeOAuthCredentialsStore.claudeKeychainPromptLock.unlock() }
+                state.lock.lock()
+                defer { state.lock.unlock() }
 
                 // Another caller may have completed the one interactive read while this caller waited on the lock.
                 // Reuse its result so an expired Keychain record cannot fan out into a queue of native dialogs.
-                let currentPromptGeneration = ClaudeOAuthKeychainAccessGate.promptAttemptGeneration()
-                let outcome = ClaudeOAuthCredentialsStore.readPromptAttemptOutcome()
+                let current = state.read()
+                let outcome = current.outcome
                 let policy = PromptAttemptPolicy.current
-                if currentPromptGeneration != promptGeneration ||
+                if current.generation != promptGeneration ||
                     (refreshRequestID != nil && outcome?.requestID == refreshRequestID),
                     outcome?.profileIdentifier == profileIdentifier,
                     outcome?.policy == policy
                 {
-                    guard outcome?.generation == currentPromptGeneration else { return nil }
                     switch outcome?.result {
                     case let .record(record): return record
                     case let .failure(error):
@@ -627,9 +642,7 @@ public enum ClaudeOAuthCredentialsStore {
                 }
                 var promptAttemptResult = PromptAttemptResult.noRecord
                 defer {
-                    let generation = ClaudeOAuthKeychainAccessGate.recordPromptAttemptCompleted()
-                    ClaudeOAuthCredentialsStore.writePromptAttemptOutcome(PromptAttemptOutcome(
-                        generation: generation,
+                    state.complete(PromptAttemptOutcome(
                         requestID: refreshRequestID,
                         profileIdentifier: profileIdentifier,
                         policy: policy,
@@ -701,6 +714,14 @@ public enum ClaudeOAuthCredentialsStore {
             else {
                 return nil
             }
+            return self.cacheRecord(entry, credentials: credentials, environment: environment)
+        }
+
+        func cacheRecord(
+            _ entry: CacheEntry,
+            credentials: ClaudeOAuthCredentials,
+            environment: [String: String]) -> ClaudeOAuthCredentialRecord
+        {
             let owner = self.resolvedCacheOwner(
                 entry.owner ?? .claudeCLI,
                 credentials: credentials,
@@ -1334,50 +1355,93 @@ public enum ClaudeOAuthCredentialsStore {
         }
     }
 
-    private struct Refresher {
-        let context: CollaboratorContext
-        let profileIdentifier: String
-        @ProcessEnvironment private(set) var environment: [String: String]
+    #if DEBUG
+    @TaskLocal static var refreshTransport: any ProviderHTTPTransport = ProviderHTTPClient.claude
+    #else
+    private static let refreshTransport = ProviderHTTPClient.claude
+    #endif
 
-        func refreshAccessToken(
-            refreshToken: String,
-            existingScopes: [String],
-            existingRateLimitTier: String?,
-            existingSubscriptionType: String? = nil,
-            historyOwnerIdentifier: String?) async throws -> ClaudeOAuthCredentials
-        {
-            try await self.context.run {
-                let newCredentials = try await self.refreshAccessTokenCore(
-                    refreshToken: refreshToken,
-                    existingScopes: existingScopes,
-                    existingRateLimitTier: existingRateLimitTier,
-                    existingSubscriptionType: existingSubscriptionType)
+    struct Refresher {
+        private struct InvalidGrant: Error {
+            let status: Int
+            let refreshTokenHash: String
+        }
 
-                let rejectedWrite = ClaudeOAuthCredentialsStore.saveCredentialsToCache(
-                    newCredentials,
-                    historyOwnerIdentifier: historyOwnerIdentifier,
-                    profileIdentifier: self.profileIdentifier)
-                ClaudeOAuthCredentialsStore.writeMemoryCache(
-                    record: ClaudeOAuthCredentialRecord(
-                        credentials: newCredentials,
-                        owner: .codexbar,
-                        source: .memoryCache,
-                        historyOwnerIdentifier: historyOwnerIdentifier),
-                    timestamp: Date(),
-                    profileIdentifier: self.profileIdentifier,
-                    rejectedWrite: rejectedWrite)
-                ClaudeOAuthRefreshFailureGate.recordSuccess(environment: self.environment)
+        private struct Group {
+            var readers = 0
+            var exchange: (token: String, task: Task<ClaudeOAuthCredentialRecord, Error>)?
+        }
 
-                return newCredentials
+        private static let lock = NSLock()
+        private nonisolated(unsafe) static var groups: [String: Group] = [:]
+
+        /// Register before the synchronous load. A slow reader can reach the exchange after its peer has saved.
+        func beginLoad() {
+            Self.lock.withLock { Self.groups[self.profileIdentifier, default: Group()].readers += 1 }
+        }
+
+        func endLoad() {
+            Self.lock.withLock {
+                Self.groups[self.profileIdentifier]?.readers -= 1
+                if Self.groups[self.profileIdentifier]?.readers == 0 { Self.groups[self.profileIdentifier] = nil }
             }
         }
 
-        private func refreshAccessTokenCore(
-            refreshToken: String,
-            existingScopes: [String],
-            existingRateLimitTier: String?,
-            existingSubscriptionType: String?) async throws -> ClaudeOAuthCredentials
-        {
+        private let context: CollaboratorContext
+        private let profileIdentifier: String
+        @ProcessEnvironment private var environment: [String: String]
+
+        init(environment: [String: String]) {
+            self.context = ClaudeOAuthCredentialsStore.currentCollaboratorContext(environment: environment)
+            self.profileIdentifier = ClaudeOAuthCredentialsStore.credentialsProfileIdentifier(environment: environment)
+            self.environment = environment
+        }
+
+        struct Request {
+            let refreshToken: String
+            let record: ClaudeOAuthCredentialRecord
+
+            func matches(_ current: ClaudeOAuthCredentials, owner: ClaudeOAuthCredentialOwner?) -> Bool {
+                owner == .codexbar && self.record.credentials.accessToken == current.accessToken &&
+                    current.refreshToken?.utf8.elementsEqual(self.refreshToken.utf8) == true
+            }
+        }
+
+        func refresh(_ record: ClaudeOAuthCredentialRecord) async throws -> ClaudeOAuthCredentialRecord {
+            guard record.owner == .codexbar, let token = record.credentials.refreshToken, !token.isEmpty else {
+                throw ClaudeOAuthCredentialsError.noRefreshToken
+            }
+            let request = Request(refreshToken: token, record: record)
+            let task = try Self.lock.withLock {
+                if let exchange = Self.groups[self.profileIdentifier]?.exchange {
+                    guard exchange.token.utf8.elementsEqual(request.refreshToken.utf8) else {
+                        throw ClaudeOAuthCredentialsError.refreshFailed("Claude credentials changed during refresh.")
+                    }
+                    return exchange.task
+                }
+                let task = Task {
+                    try await self.context.run { try await self.exchange(request) }
+                }
+                Self.groups[self.profileIdentifier]?.exchange = (request.refreshToken, task)
+                return task
+            }
+            let result = await task.result
+            // Callers share the exchange but only their own credential observation can authorize a clear.
+            if case let .failure(grant as InvalidGrant) = result {
+                let replacement = self.context.run {
+                    self.reject(request, refreshTokenHash: grant.refreshTokenHash)
+                }
+                try Task.checkCancellation()
+                if let replacement { return replacement }
+                throw ClaudeOAuthCredentialsError.refreshFailed(
+                    "HTTP \(grant.status) invalid_grant. " + ClaudeOAuthCredentialsStore.reauthenticateHint)
+            }
+            try Task.checkCancellation()
+            return try result.get()
+        }
+
+        private func exchange(_ input: Request) async throws -> ClaudeOAuthCredentialRecord {
+            let refreshToken = input.refreshToken
             let refreshTokenHash = ClaudeOAuthCredentialsStore.sha256Hex(Data(refreshToken.utf8))
             guard ClaudeOAuthRefreshFailureGate.shouldAttempt(
                 environment: self.environment,
@@ -1411,14 +1475,13 @@ public enum ClaudeOAuthCredentialsStore {
                 ("client_id", ClaudeOAuthCredentialsStore.oauthClientID),
             ])
 
-            let response = try await ProviderHTTPClient.claude.response(for: request)
+            let response = try await ClaudeOAuthCredentialsStore.refreshTransport.response(for: request)
             let data = response.data
             guard response.statusCode == 200 else {
-                if let disposition = ClaudeOAuthCredentialsStore.refreshFailureDisposition(
+                if let (disposition, oauthError) = ClaudeOAuthCredentialsStore.refreshFailureDisposition(
                     statusCode: response.statusCode,
                     data: data)
                 {
-                    let oauthError = ClaudeOAuthCredentialsStore.extractOAuthErrorCode(from: data)
                     ClaudeOAuthCredentialsStore.log.info(
                         "Claude OAuth refresh rejected",
                         metadata: [
@@ -1429,14 +1492,7 @@ public enum ClaudeOAuthCredentialsStore {
 
                     switch disposition {
                     case .terminalInvalidGrant:
-                        ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(
-                            environment: self.environment,
-                            refreshTokenHash: refreshTokenHash)
-                        Repository(context: self.context).invalidateCache(environment: self.environment)
-                        let message = "HTTP \(response.statusCode) invalid_grant. " +
-                            ClaudeOAuthCredentialsStore.reauthenticateHint
-                        throw ClaudeOAuthCredentialsError.refreshFailed(
-                            message)
+                        throw InvalidGrant(status: response.statusCode, refreshTokenHash: refreshTokenHash)
                     case .transientBackoff:
                         ClaudeOAuthRefreshFailureGate.recordTransientFailure(
                             environment: self.environment,
@@ -1449,15 +1505,55 @@ public enum ClaudeOAuthCredentialsStore {
             }
 
             let tokenResponse = try JSONDecoder().decode(TokenRefreshResponse.self, from: data)
-            let expiresAt = Date(timeIntervalSinceNow: TimeInterval(tokenResponse.expiresIn))
-
-            return ClaudeOAuthCredentials(
+            let credentials = ClaudeOAuthCredentials(
                 accessToken: tokenResponse.accessToken,
                 refreshToken: tokenResponse.refreshToken ?? refreshToken,
-                expiresAt: expiresAt,
-                scopes: existingScopes,
-                rateLimitTier: existingRateLimitTier,
-                subscriptionType: existingSubscriptionType)
+                expiresAt: Date(timeIntervalSinceNow: TimeInterval(tokenResponse.expiresIn)),
+                scopes: input.record.credentials.scopes,
+                rateLimitTier: input.record.credentials.rateLimitTier,
+                subscriptionType: input.record.credentials.subscriptionType)
+            let record = ClaudeOAuthCredentialRecord(
+                credentials: credentials,
+                owner: .codexbar,
+                source: .memoryCache,
+                historyOwnerIdentifier: input.record.historyOwnerIdentifier)
+            let rejectedWrite = ClaudeOAuthCredentialsStore.saveCredentialsToCache(
+                record, profileIdentifier: self.profileIdentifier)
+            ClaudeOAuthCredentialsStore.writeMemoryCache(
+                record: record,
+                timestamp: Date(),
+                profileIdentifier: self.profileIdentifier,
+                rejectedWrite: rejectedWrite)
+            ClaudeOAuthRefreshFailureGate.recordSuccess(environment: self.environment)
+            return record
+        }
+
+        private func reject(_ input: Request, refreshTokenHash: String) -> ClaudeOAuthCredentialRecord? {
+            var replacement: (CacheEntry, ClaudeOAuthCredentials)?
+            var rejected = false
+            let committed = ClaudeOAuthCredentialsStore.clearCacheKeychain(
+                profileIdentifier: self.profileIdentifier)
+            { entry in
+                guard let current = try? ClaudeOAuthCredentials.parse(data: entry.data) else { return false }
+                rejected = input.matches(current, owner: entry.owner)
+                if !rejected, !current.isExpired { replacement = (entry, current) }
+                return rejected
+            }
+            // A rejected write can leave the token only in memory, with a different entry on disk.
+            let rejectedMemory = ClaudeOAuthCredentialsStore.writeMemoryCache(
+                record: nil,
+                timestamp: nil,
+                profileIdentifier: nil,
+                invalidating: (self.profileIdentifier, input))
+            if rejected || (rejectedMemory && replacement == nil) {
+                ClaudeOAuthCredentialsStore.invalidatePromptAttemptOutcome()
+                ClaudeOAuthRefreshFailureGate.recordTerminalAuthFailure(
+                    environment: self.environment,
+                    refreshTokenHash: refreshTokenHash)
+            }
+            guard committed, let (entry, current) = replacement else { return nil }
+            return Repository(context: self.context).cacheRecord(
+                entry, credentials: current, environment: self.environment)
         }
     }
 
@@ -1495,16 +1591,30 @@ public enum ClaudeOAuthCredentialsStore {
         } catch ClaudeOAuthCredentialsError.notFound {
             let now = Date()
             if let failedAt = defaults?.object(forKey: failureKey) as? Date {
-                if let changedAt = self.latestCredentialModificationDate(environment: environment),
-                   changedAt > failedAt, changedAt <= now
-                {
-                    throw ClaudeOAuthCredentialsError.credentialsChanged(changedAt)
+                if let error = self.credentialChangeError(since: failedAt, now: now, environment: environment) {
+                    throw error
                 }
             } else {
                 defaults?.set(now, forKey: failureKey)
             }
             throw ClaudeOAuthCredentialsError.notFound
         }
+    }
+
+    static func credentialChangeError(
+        since failedAt: Date,
+        now: Date,
+        environment: [String: String]) -> Error?
+    {
+        let dates = self.credentialModificationDates(environment: environment)
+        let file = dates.file.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
+        let keychain = dates.keychain.flatMap { $0 > failedAt && $0 <= now ? $0 : nil }
+        if let keychain, !self.keychainAccessAllowed {
+            // A changed file can still be retried without permission to read Claude Code's Keychain item.
+            if let file { return ClaudeOAuthCredentialsError.credentialsChanged(file) }
+            return ClaudeOAuthUnreadableCredentialsError.credentialsChangedWithoutConsent(updatedAt: keychain)
+        }
+        return [file, keychain].compactMap(\.self).max().map(ClaudeOAuthCredentialsError.credentialsChanged)
     }
 
     private static var loginFailureDefaults: UserDefaults? {
@@ -1516,18 +1626,20 @@ public enum ClaudeOAuthCredentialsStore {
         return ClaudeOAuthKeychainPromptPreference.applicationUserDefaults
     }
 
-    static func latestCredentialModificationDate(environment: [String: String]) -> Date? {
+    static func credentialModificationDates(
+        environment: [String: String]) -> (file: Date?, keychain: Date?)
+    {
         let file = self.credentialsFileURL(environment: environment)
         let fileDate = (try? FileManager.default.attributesOfItem(atPath: file.path))?[.modificationDate] as? Date
         #if os(macOS)
-        guard !KeychainAccessGate.isDisabled else { return fileDate }
+        guard !KeychainAccessGate.isDisabled else { return (fileDate, nil) }
         // Attributes bypass the legacy decrypt ACL; requesting data here can prompt even with UI-fail.
         let (status, result) = self.claudeKeychainMetadata(service: self.keychainServiceName(environment: environment))
-        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return fileDate }
-        return (rows.compactMap { $0[kSecAttrModificationDate as String] as? Date } + [fileDate].compactMap(\.self))
-            .max()
+        guard status == errSecSuccess, let rows = result as? [[String: Any]] else { return (fileDate, nil) }
+        let keychainDate = rows.compactMap { $0[kSecAttrModificationDate as String] as? Date }.max()
+        return (fileDate, keychainDate)
         #else
-        return fileDate
+        return (fileDate, nil)
         #endif
     }
 
@@ -1550,20 +1662,6 @@ public enum ClaudeOAuthCredentialsStore {
     }
     #endif
 
-    /// Async version of load that handles expired tokens based on credential ownership.
-    /// - Claude CLI-owned credentials delegate refresh to Claude CLI.
-    /// - CodexBar-owned credentials refresh directly via token endpoint.
-    public static func loadWithAutoRefresh(
-        environment: [String: String] = ProcessInfo.processInfo.environment,
-        allowKeychainPrompt: Bool = true,
-        respectKeychainPromptCooldown: Bool = false) async throws -> ClaudeOAuthCredentials
-    {
-        try await self.loadRecordWithAutoRefresh(
-            environment: environment,
-            allowKeychainPrompt: allowKeychainPrompt,
-            respectKeychainPromptCooldown: respectKeychainPromptCooldown).credentials
-    }
-
     /// Record-preserving variant used when callers must distinguish the credential that actually won routing.
     public static func loadRecordWithAutoRefresh(
         environment: [String: String] = ProcessInfo.processInfo.environment,
@@ -1572,11 +1670,9 @@ public enum ClaudeOAuthCredentialsStore {
         allowClaudeKeychainRepairWithoutPrompt: Bool = true,
         clearInvalidCache: Bool = true) async throws -> ClaudeOAuthCredentialRecord
     {
-        let context = self.currentCollaboratorContext(environment: environment)
-        let refresher = Refresher(
-            context: context,
-            profileIdentifier: self.credentialsProfileIdentifier(environment: environment),
-            environment: environment)
+        let refresher = Refresher(environment: environment)
+        refresher.beginLoad()
+        defer { refresher.endLoad() }
         let record = try self.loadRecord(
             environment: environment,
             allowKeychainPrompt: allowKeychainPrompt,
@@ -1584,22 +1680,14 @@ public enum ClaudeOAuthCredentialsStore {
             allowClaudeKeychainRepairWithoutPrompt: allowClaudeKeychainRepairWithoutPrompt,
             clearInvalidCache: clearInvalidCache)
         let credentials = record.credentials
-        let now = Date()
-        var expiryMetadata = credentials.diagnosticsMetadata(now: now)
+        var expiryMetadata = credentials.diagnosticsMetadata()
         expiryMetadata["source"] = record.source.rawValue
         expiryMetadata["owner"] = record.owner.rawValue
         expiryMetadata["allowKeychainPrompt"] = "\(allowKeychainPrompt)"
         expiryMetadata["respectPromptCooldown"] = "\(respectKeychainPromptCooldown)"
         expiryMetadata["readStrategy"] = ClaudeOAuthKeychainReadStrategyPreference.current().rawValue
 
-        let isExpired: Bool = if let expiresAt = credentials.expiresAt {
-            now >= expiresAt
-        } else {
-            true
-        }
-
-        // If not expired, return as-is
-        guard isExpired else {
+        guard credentials.isExpired else {
             self.log.debug("Claude OAuth credentials loaded for usage", metadata: expiryMetadata)
             return record
         }
@@ -1629,26 +1717,11 @@ public enum ClaudeOAuthCredentialsStore {
             break
         }
 
-        // Try to refresh if we have a refresh token.
-        guard let refreshToken = credentials.refreshToken, !refreshToken.isEmpty else {
-            self.log.warning("Token expired but no refresh token available")
-            throw ClaudeOAuthCredentialsError.noRefreshToken
-        }
         self.log.info("Access token expired, attempting auto-refresh")
-
         do {
-            let refreshed = try await refresher.refreshAccessToken(
-                refreshToken: refreshToken,
-                existingScopes: credentials.scopes,
-                existingRateLimitTier: credentials.rateLimitTier,
-                existingSubscriptionType: credentials.subscriptionType,
-                historyOwnerIdentifier: record.historyOwnerIdentifier)
-            self.log.info("Token refresh successful, expires in \(refreshed.expiresIn ?? 0) seconds")
-            return ClaudeOAuthCredentialRecord(
-                credentials: refreshed,
-                owner: .codexbar,
-                source: .memoryCache,
-                historyOwnerIdentifier: record.historyOwnerIdentifier)
+            let refreshed = try await refresher.refresh(record)
+            self.log.info("Token refresh successful, expires in \(refreshed.credentials.expiresIn ?? 0) seconds")
+            return refreshed
         } catch {
             self.log.error("Token refresh failed: \(error.localizedDescription)")
             throw error
@@ -1658,28 +1731,19 @@ public enum ClaudeOAuthCredentialsStore {
     /// Persist a credential without changing who owns its refresh chain.
     @discardableResult
     private static func saveCredentialsToCache(
-        _ credentials: ClaudeOAuthCredentials,
-        historyOwnerIdentifier: String?,
-        profileIdentifier: String,
-        owner: ClaudeOAuthCredentialOwner = .codexbar) -> CacheWriteRecovery?
+        _ record: ClaudeOAuthCredentialRecord,
+        profileIdentifier: String) -> CacheWriteRecovery?
     {
-        var oauth: [String: Any] = [
+        let credentials = record.credentials
+        let oauth: [String: Any?] = [
             "accessToken": credentials.accessToken,
             "expiresAt": (credentials.expiresAt?.timeIntervalSince1970 ?? 0) * 1000,
             "scopes": credentials.scopes,
+            "refreshToken": credentials.refreshToken,
+            "rateLimitTier": credentials.rateLimitTier,
+            "subscriptionType": credentials.subscriptionType,
         ]
-
-        if let refreshToken = credentials.refreshToken {
-            oauth["refreshToken"] = refreshToken
-        }
-        if let rateLimitTier = credentials.rateLimitTier {
-            oauth["rateLimitTier"] = rateLimitTier
-        }
-        if let subscriptionType = credentials.subscriptionType {
-            oauth["subscriptionType"] = subscriptionType
-        }
-
-        let oauthData: [String: Any] = ["claudeAiOauth": oauth]
+        let oauthData = ["claudeAiOauth": oauth.compactMapValues { $0 }]
 
         guard let jsonData = try? JSONSerialization.data(withJSONObject: oauthData) else {
             self.log.error("Failed to serialize credentials for cache")
@@ -1688,8 +1752,8 @@ public enum ClaudeOAuthCredentialsStore {
 
         return self.saveToCacheKeychain(
             jsonData,
-            owner: owner,
-            historyOwnerIdentifier: historyOwnerIdentifier,
+            owner: record.owner,
+            historyOwnerIdentifier: record.historyOwnerIdentifier,
             profileIdentifier: profileIdentifier)
     }
 
@@ -1730,14 +1794,6 @@ public enum ClaudeOAuthCredentialsStore {
         return (try? ClaudeOAuthCredentials.parse(data: data)) != nil
     }
 
-    public static func credentialsFileFingerprintToken(
-        environment: [String: String] = ProcessInfo.processInfo.environment) -> String?
-    {
-        guard let fingerprint = self.currentFileFingerprint(environment: environment) else { return nil }
-        let modifiedAt = fingerprint.modifiedAtMs.map(String.init) ?? "nil"
-        return "\(fingerprint.path):\(modifiedAt):\(fingerprint.size)"
-    }
-
     /// Rejects the selected profile's current credentials file until its fingerprint changes. This prevents an
     /// account-mismatched OAuth record from re-entering through the file after its memory/Keychain cache is cleared.
     @discardableResult
@@ -1768,73 +1824,6 @@ public enum ClaudeOAuthCredentialsStore {
             return false
         }
         return true
-    }
-
-    public static func authFingerprintToken(
-        environment: [String: String] = ProcessInfo.processInfo.environment) -> String
-    {
-        let file = self.credentialsFileFingerprintToken(environment: environment) ?? "nil"
-        let keychain = self.claudeKeychainFingerprintToken() ?? "nil"
-        return "file=\(file)|keychain=\(keychain)"
-    }
-
-    public static func consumeClaudeKeychainFingerprintChangeWithoutPrompt() -> Bool {
-        let current: ClaudeKeychainFingerprint?
-        switch self.probeClaudeKeychainFingerprintWithoutPrompt() {
-        case .unavailable:
-            return false
-        case let .value(fingerprint):
-            current = fingerprint
-        }
-        let stored = self.loadClaudeKeychainFingerprint()
-        guard current != stored else { return false }
-        self.saveClaudeKeychainFingerprint(current)
-        return true
-    }
-
-    public static func claudeKeychainFingerprintChangedWithoutConsuming() -> Bool {
-        let current: ClaudeKeychainFingerprint?
-        switch self.probeClaudeKeychainFingerprintWithoutPrompt() {
-        case .unavailable:
-            return false
-        case let .value(fingerprint):
-            current = fingerprint
-        }
-        return current != self.loadClaudeKeychainFingerprint()
-    }
-
-    public static func claudeKeychainFingerprintToken() -> String? {
-        let fingerprint: ClaudeKeychainFingerprint? = switch self.probeClaudeKeychainFingerprintWithoutPrompt() {
-        case .unavailable:
-            self.loadClaudeKeychainFingerprint()
-        case let .value(probed):
-            probed
-        }
-        guard let fingerprint else { return nil }
-        let modifiedAt = fingerprint.modifiedAt.map(String.init) ?? "nil"
-        let createdAt = fingerprint.createdAt.map(String.init) ?? "nil"
-        let persistentRefHash = fingerprint.persistentRefHash ?? "nil"
-        return "\(modifiedAt):\(createdAt):\(persistentRefHash)"
-    }
-
-    /// Returns the current Claude Code Keychain item's opaque persistent-reference hash without
-    /// falling back to a stored fingerprint. History ownership must prefer no identity over a
-    /// potentially stale identity when a non-interactive Keychain probe is unavailable.
-    public static func claudeKeychainPersistentRefHashWithoutPrompt() -> String? {
-        switch self.probeClaudeKeychainFingerprintWithoutPrompt() {
-        case .unavailable:
-            nil
-        case let .value(fingerprint):
-            fingerprint?.persistentRefHash
-        }
-    }
-
-    /// Returns the current Keychain item's persistent-reference hash only when it owns the credential
-    /// that actually won OAuth routing. Token material is compared in memory and is never hashed or persisted.
-    public static func matchingClaudeKeychainPersistentRefHashWithoutPrompt(
-        for record: ClaudeOAuthCredentialRecord) -> String?
-    {
-        self.claudeKeychainCredentialMatchWithoutPrompt(for: record).persistentRefHash
     }
 
     static func claudeKeychainCredentialMatchWithoutPrompt(
@@ -2228,11 +2217,6 @@ public enum ClaudeOAuthCredentialsStore {
         return try self.loadFromClaudeKeychainUsingSecurityFramework()
     }
 
-    /// Legacy alias for backward compatibility
-    public static func loadFromKeychain() throws -> Data {
-        try self.loadFromClaudeKeychain()
-    }
-
     private static func loadFromClaudeKeychainUsingSecurityFramework(
         promptMode: ClaudeOAuthKeychainPromptMode = ClaudeOAuthKeychainPromptPreference.current(),
         allowKeychainPrompt: Bool = true) throws -> Data
@@ -2389,13 +2373,10 @@ public enum ClaudeOAuthCredentialsStore {
     }
 
     private static func claudeKeychainLegacyCandidateProbeWithoutPrompt(
-        promptMode: ClaudeOAuthKeychainPromptMode = ClaudeOAuthKeychainPromptPreference
-            .current(),
-        enforcePromptPolicy: Bool = true) -> ClaudeKeychainProbe<ClaudeKeychainCandidate?>
+        promptMode: ClaudeOAuthKeychainPromptMode) -> ClaudeKeychainProbe<ClaudeKeychainCandidate?>
     {
         switch self.claudeKeychainCandidatesProbeWithoutPrompt(
             promptMode: promptMode,
-            enforcePromptPolicy: enforcePromptPolicy,
             matchAll: false)
         {
         case .unavailable: .unavailable
@@ -2541,10 +2522,6 @@ public enum ClaudeOAuthCredentialsStore {
         }
     }
 
-    public static var currentCredentialsURLOverrideForTesting: URL? {
-        self.taskCredentialsURLOverride
-    }
-
     static func withCredentialsProfileIdentifierOverrideForTesting<T>(
         _ profileIdentifier: String?,
         operation: () throws -> T) rethrows -> T
@@ -2588,6 +2565,7 @@ public enum ClaudeOAuthCredentialsStore {
         var recovery: CacheWriteRecovery?
         let committed = self.currentPendingCodexBarOAuthKeychainCacheClearStore.withCacheTransaction(
             profileIdentifier: profileIdentifier,
+            markPendingOnLockFailure: true,
             includingGeneration: { profilePending, legacyCleanupPending, _, generation in
                 if profilePending {
                     if self.clearProfileCacheKeychain(profileIdentifier: profileIdentifier) {
@@ -2611,20 +2589,36 @@ public enum ClaudeOAuthCredentialsStore {
     }
 
     @discardableResult
-    private static func clearCacheKeychain(profileIdentifier: String) -> Bool {
+    private static func clearCacheKeychain(
+        profileIdentifier: String,
+        ifCurrent: ((CacheEntry) -> Bool)? = nil) -> Bool
+    {
         if self.shouldUseCodexBarOAuthKeychainCache {
-            var profileCleared = false
+            var completed = false
             let committed = self.currentPendingCodexBarOAuthKeychainCacheClearStore.withCacheTransaction(
                 profileIdentifier: profileIdentifier,
+                markPendingOnLockFailure: ifCurrent == nil,
                 includingGeneration: { profilePending, legacyCleanupPending, legacyRecheckPending, generation in
+                    // Compare and clear under the same cross-process transaction as every profile write.
+                    if let ifCurrent {
+                        guard !profilePending,
+                              case let .found(entry) = KeychainCacheStore.load(
+                                  key: self.cacheKey(profileIdentifier: profileIdentifier), as: CacheEntry.self),
+                              self.cacheEntrySurvivesDirectKeychainReadConsentRevocation(entry)
+                        else { return }
+                        guard ifCurrent(entry) else {
+                            completed = true
+                            return
+                        }
+                    }
                     generation = nil
                     switch KeychainCacheStore.clearResult(key: self.cacheKey(profileIdentifier: profileIdentifier)) {
                     case .removed, .missing:
                         profilePending = false
-                        profileCleared = true
+                        completed = true
                     case .failed:
                         profilePending = true
-                        profileCleared = false
+                        completed = false
                     }
                     if legacyCleanupPending {
                         legacyCleanupPending = !self.clearLegacyCacheKeychain()
@@ -2650,8 +2644,9 @@ public enum ClaudeOAuthCredentialsStore {
                         }
                     }
                 })
-            return committed && profileCleared
+            return committed && completed
         } else {
+            guard ifCurrent == nil else { return false }
             self.markPendingCodexBarOAuthKeychainCacheClear(profileIdentifier: profileIdentifier)
             return false
         }
@@ -2666,6 +2661,7 @@ public enum ClaudeOAuthCredentialsStore {
         var result: KeychainCacheStore.LoadResult<CacheEntry> = .temporarilyUnavailable
         let committed = self.currentPendingCodexBarOAuthKeychainCacheClearStore.withCacheTransaction(
             profileIdentifier: profileIdentifier,
+            markPendingOnLockFailure: true,
             includingGeneration: { profilePending, legacyCleanupPending, legacyRecheckPending, generation in
                 var clearedGeneration: String?
                 defer {
@@ -2894,6 +2890,7 @@ public enum ClaudeOAuthCredentialsStore {
     private static func markPendingCodexBarOAuthKeychainCacheClear(profileIdentifier: String) {
         self.currentPendingCodexBarOAuthKeychainCacheClearStore.withCacheTransaction(
             profileIdentifier: profileIdentifier,
+            markPendingOnLockFailure: true,
             includingGeneration: { profilePending, _, legacyRecheckPending, generation in
                 generation = nil
                 profilePending = true
@@ -3282,27 +3279,6 @@ extension ClaudeOAuthCredentialsStore {
         return ProviderInteractionContext.current == .userInitiated || self.shouldShowClaudeKeychainPreAlert()
     }
 
-    /// Refresh the access token using a refresh token.
-    /// Updates CodexBar's keychain cache with the new credentials.
-    public static func refreshAccessToken(
-        refreshToken: String,
-        existingScopes: [String],
-        existingRateLimitTier: String?,
-        existingSubscriptionType: String? = nil) async throws -> ClaudeOAuthCredentials
-    {
-        let historyOwnerIdentifier = ClaudeOAuthCredentials.historyOwnerIdentifier(forRefreshToken: refreshToken)
-        let environment = ProcessInfo.processInfo.environment
-        return try await Refresher(
-            context: self.currentCollaboratorContext(environment: environment),
-            profileIdentifier: self.credentialsProfileIdentifier(environment: environment),
-            environment: environment).refreshAccessToken(
-            refreshToken: refreshToken,
-            existingScopes: existingScopes,
-            existingRateLimitTier: existingRateLimitTier,
-            existingSubscriptionType: existingSubscriptionType,
-            historyOwnerIdentifier: historyOwnerIdentifier)
-    }
-
     private enum RefreshFailureDisposition: String {
         case terminalInvalidGrant
         case transientBackoff
@@ -3315,12 +3291,13 @@ extension ClaudeOAuthCredentialsStore {
         return json["error"] as? String
     }
 
-    private static func refreshFailureDisposition(statusCode: Int, data: Data) -> RefreshFailureDisposition? {
+    private static func refreshFailureDisposition(
+        statusCode: Int,
+        data: Data) -> (disposition: RefreshFailureDisposition, oauthError: String?)?
+    {
         guard statusCode == 400 || statusCode == 401 else { return nil }
-        if let error = self.extractOAuthErrorCode(from: data)?.lowercased(), error == "invalid_grant" {
-            return .terminalInvalidGrant
-        }
-        return .transientBackoff
+        let code = self.extractOAuthErrorCode(from: data)
+        return (code?.lowercased() == "invalid_grant" ? .terminalInvalidGrant : .transientBackoff, code)
     }
 
     #if DEBUG
@@ -3329,7 +3306,7 @@ extension ClaudeOAuthCredentialsStore {
     }
 
     static func refreshFailureDispositionForTesting(statusCode: Int, data: Data) -> String? {
-        self.refreshFailureDisposition(statusCode: statusCode, data: data)?.rawValue
+        self.refreshFailureDisposition(statusCode: statusCode, data: data)?.disposition.rawValue
     }
     #endif
 }

@@ -16,19 +16,13 @@ extension StatusItemController {
         self.settings.mergedMenuLastSelectedWasOverview = false
         self.selectedMenuProvider = provider
         self.lastMenuProvider = provider
-        self.lastMergedSwitcherSelection = .provider(provider)
         self.refreshProviderSelectionDependentUI()
     }
 
-    func refreshProviderSelectionDependentUI(
-        refreshOpenMenus: Bool = false,
-        deferRendering: Bool = false)
-    {
-        #if DEBUG
-        guard !self.isReleasedForTesting else { return }
-        #endif
+    func refreshProviderSelectionDependentUI(deferRendering: Bool = false) {
+        guard !self.hasPreparedForAppShutdown else { return }
         self.advanceMenuInteraction(for: self.mergedMenu)
-        self.invalidateMenus(refreshOpenMenus: refreshOpenMenus)
+        self.invalidateMenus()
         if deferRendering {
             self.scheduleProviderSelectionUIRefresh()
             return
@@ -96,11 +90,10 @@ extension StatusItemController {
                 self.selectedMenuProvider = provider
                 self.lastMenuProvider = provider
             }
-            self.lastMergedSwitcherSelection = selection
             self.refreshProviderSelectionDependentUI(deferRendering: true)
         }
         if let trackedMenu {
-            self.requestProviderSwitcherMenuRebuild(
+            self.deferSwitcherMenuRebuildIfStillVisible(
                 trackedMenu,
                 provider: menuProvider)
         }

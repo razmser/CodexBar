@@ -17,6 +17,19 @@ extension URLSession {
     }
 }
 
+extension HTTPURLResponse {
+    /// A blocked sign-in redirect can indicate an expired web session. Other redirects keep their HTTP status.
+    func isLoginRedirect(to hosts: Set<String>) -> Bool {
+        guard [301, 302, 303, 307, 308].contains(self.statusCode),
+              let location = self.value(forHTTPHeaderField: "Location"),
+              let target = URL(string: location, relativeTo: self.url)?.absoluteURL,
+              target.scheme?.lowercased() == "https", target.user == nil, target.password == nil,
+              (target.port ?? 443) == 443, let host = target.host?.lowercased(),
+              host != self.url?.host?.lowercased() else { return false }
+        return hosts.contains(host)
+    }
+}
+
 public struct ProviderHTTPResponse: Sendable {
     public let data: Data
     public let response: HTTPURLResponse
@@ -203,6 +216,10 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
         let configuration = URLSessionConfiguration.default
         configuration.timeoutIntervalForRequest = 30
         configuration.timeoutIntervalForResource = 90
+        // Every request brings its own session. Stored cookies would add the previous account to one that has none.
+        configuration.httpCookieStorage = nil
+        configuration.httpShouldSetCookies = false
+        configuration.urlCache = nil
         #if !os(Linux)
         configuration.waitsForConnectivity = false
         #endif
@@ -235,7 +252,7 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
             defer { session.finishTasksAndInvalidate() }
             return try await session.data(for: request)
         }
-        return try await self.session.data(for: request)
+        return try await self.session.proxyData(for: request)
     }
 
     func proxiedSession(
@@ -263,6 +280,38 @@ public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendabl
     }
 }
 
+/// By default URLSession writes requests, responses and cookies to disk. Nothing here needs them back.
+public enum HTTPDiskStorage {
+    /// Call before the first request, so sessions with a default configuration also skip the cache file.
+    public static func disable() {
+        #if canImport(FoundationNetworking)
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0, diskPath: nil)
+        #else
+        URLCache.shared = URLCache(memoryCapacity: 0, diskCapacity: 0)
+        #endif
+        let files = FileManager.default
+        guard let caches = files.urls(for: .cachesDirectory, in: .userDomainMask).first else { return }
+        self.removeFiles(
+            caches: caches,
+            library: files.urls(for: .libraryDirectory, in: .userDomainMask).first,
+            bundleIdentifier: Bundle.main.bundleIdentifier)
+    }
+
+    /// Earlier versions wrote these per process name. The cache folders also hold the cost history, which stays.
+    /// On Linux, other programs can share the cookie file, so it stays too.
+    static func removeFiles(caches: URL, library: URL?, bundleIdentifier: String?) {
+        for name in Set(["com.steipete.codexbar", "codexbar", "CodexBarCLI"] + [bundleIdentifier].compactMap(\.self)) {
+            let files = ["Cache.db", "Cache.db-wal", "Cache.db-shm", "fsCachedData"]
+                .map { caches.appendingPathComponent("\(name)/\($0)") }
+                + [caches.appendingPathComponent("org.swift.foundation.URLCache/\(name)")]
+                + [library?.appendingPathComponent("HTTPStorages/\(name).binarycookies")].compactMap(\.self)
+            for file in files {
+                try? FileManager.default.removeItem(at: file)
+            }
+        }
+    }
+}
+
 final class ProviderHTTPRedirectGuardDelegate: NSObject, URLSessionTaskDelegate, @unchecked Sendable {
     func urlSession(
         _: URLSession,
@@ -275,28 +324,13 @@ final class ProviderHTTPRedirectGuardDelegate: NSObject, URLSessionTaskDelegate,
     }
 
     static func guardedRedirectRequest(originalURL: URL?, redirectRequest request: URLRequest) -> URLRequest? {
-        guard let originalURL, let redirectedURL = request.url else { return nil }
-        guard originalURL.scheme?.caseInsensitiveCompare("https") == .orderedSame else { return nil }
-        guard redirectedURL.scheme?.caseInsensitiveCompare("https") == .orderedSame else { return nil }
-        guard self.isSameOrigin(originalURL, redirectedURL) else { return nil }
+        guard let originalURL, let redirectedURL = request.url,
+              originalURL.scheme?.lowercased() == "https",
+              redirectedURL.scheme?.lowercased() == "https",
+              originalURL.host?.lowercased() == redirectedURL.host?.lowercased(),
+              (originalURL.port ?? 443) == (redirectedURL.port ?? 443)
+        else { return nil }
         return request
-    }
-
-    private static func isSameOrigin(_ lhs: URL, _ rhs: URL) -> Bool {
-        lhs.scheme?.lowercased() == rhs.scheme?.lowercased()
-            && lhs.host?.lowercased() == rhs.host?.lowercased()
-            && self.normalizedPort(lhs) == self.normalizedPort(rhs)
-    }
-
-    private static func normalizedPort(_ url: URL) -> Int? {
-        if let port = url.port {
-            return port
-        }
-        switch url.scheme?.lowercased() {
-        case "http": return 80
-        case "https": return 443
-        default: return nil
-        }
     }
 }
 

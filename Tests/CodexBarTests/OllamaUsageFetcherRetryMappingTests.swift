@@ -19,13 +19,9 @@ struct OllamaUsageFetcherRetryMappingTests {
         settings: ProviderSettingsSnapshot? = nil) -> ProviderFetchContext
     {
         let browserDetection = BrowserDetection(cacheTTL: 0)
-        return ProviderFetchContext(
+        return ProviderFetchTestFixture.make(
             runtime: .cli,
             sourceMode: sourceMode,
-            includeCredits: false,
-            webTimeout: 1,
-            webDebugDumpHTML: false,
-            verbose: false,
             env: env,
             settings: settings,
             fetcher: UsageFetcher(),
@@ -329,14 +325,10 @@ struct OllamaUsageFetcherRetryMappingTests {
 
     @Test
     func `cached cookie invalidation excludes network and parse errors`() {
-        #expect(OllamaStatusFetchStrategy.shouldInvalidateCachedCookie(
-            after: OllamaUsageError.invalidCredentials))
-        #expect(OllamaStatusFetchStrategy.shouldInvalidateCachedCookie(
-            after: OllamaUsageError.notLoggedIn))
-        #expect(!OllamaStatusFetchStrategy.shouldInvalidateCachedCookie(
-            after: URLError(.notConnectedToInternet)))
-        #expect(!OllamaStatusFetchStrategy.shouldInvalidateCachedCookie(
-            after: OllamaUsageError.parseFailed("changed page")))
+        #expect(OllamaUsageError.isAuthenticationFailure(OllamaUsageError.invalidCredentials))
+        #expect(OllamaUsageError.isAuthenticationFailure(OllamaUsageError.notLoggedIn))
+        #expect(!OllamaUsageError.isAuthenticationFailure(URLError(.notConnectedToInternet)))
+        #expect(!OllamaUsageError.isAuthenticationFailure(OllamaUsageError.parseFailed("changed page")))
     }
 
     @Test
@@ -524,25 +516,14 @@ struct OllamaUsageFetcherRetryMappingTests {
         #expect(recorder.count == 1)
     }
 
-    @Test
-    func `token account header survives the manual strategy boundary`() {
-        let header = "__Secure-session=my-cookie:session=abc"
-        let context = self.makeContext(
-            sourceMode: .auto,
-            settings: ProviderSettingsSnapshot.make(
-                ollama: .init(cookieSource: .manual, manualCookieHeader: header)))
-
-        #expect(OllamaStatusFetchStrategy.manualCookieHeader(from: context) == header)
-    }
-
-    @Test
-    func `token account session value reaches outgoing cookie header`() async throws {
+    @Test(arguments: ["account-token", "my-cookie:session=abc"])
+    func `token account session value reaches outgoing cookie header`(token: String) async throws {
         defer { OllamaRetryMappingStubURLProtocol.handler = nil }
 
         let account = ProviderTokenAccount(
             id: UUID(),
             label: "Primary",
-            token: "account-token",
+            token: token,
             addedAt: 0,
             lastUsed: nil)
         let settings = ProviderCookieSettingsResolver.resolve(
@@ -551,7 +532,7 @@ struct OllamaUsageFetcherRetryMappingTests {
             configuredHeader: nil,
             selectedAccount: account)
         OllamaRetryMappingStubURLProtocol.handler = { request in
-            #expect(request.value(forHTTPHeaderField: "Cookie") == "__Secure-session=account-token")
+            #expect(request.value(forHTTPHeaderField: "Cookie") == "__Secure-session=\(token)")
             let url = try #require(request.url)
             return Self.makeResponse(url: url, body: ollamaUsageHTML, statusCode: 200)
         }
