@@ -5,6 +5,7 @@ import Network
 
 /// App-owned proxy preferences. An empty URL leaves existing networking behavior untouched.
 public struct ProviderProxySettings: Sendable, Equatable {
+    // Provider-specific by design: only these providers route every request and CLI launch through the proxy.
     public static let supportedProviders: [UsageProvider] = [.codex, .openai, .claude, .gemini, .antigravity]
     static let cliNoProxy = "localhost,127.0.0.1,::1"
 

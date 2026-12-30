@@ -171,6 +171,7 @@ struct ProviderPluginCookieTransport: ProviderHTTPTransport {
 
     /// Production clients are isolated here; synthetic/injected transports remain under the caller's control.
     private var isolatedClient: ProviderHTTPClient? {
+        // Provider-specific by design: Gemini's web plugin sends cookies through its own proxied client.
         guard let client = self.base as? ProviderHTTPClient,
               client === ProviderHTTPClient.shared || client === ProviderHTTPClient.gemini
         else { return nil }

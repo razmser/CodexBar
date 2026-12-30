@@ -185,6 +185,7 @@ extension ProviderHTTPTransport {
 public final class ProviderHTTPClient: ProviderHTTPTransport, @unchecked Sendable {
     public static let shared = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession())
 
+    // Provider-specific by design: providers with their own proxy switch each need a separate client.
     public static let codex = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .codex)
     public static let claude = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .claude)
     public static let openai = ProviderHTTPClient(session: ProviderHTTPClient.sharedSession(), provider: .openai)

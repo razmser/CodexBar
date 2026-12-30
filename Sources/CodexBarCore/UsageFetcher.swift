@@ -946,6 +946,7 @@ private final class CodexRPCClient: @unchecked Sendable {
             env: env,
             loginPATH: loginPATH)
 
+        // Provider-specific by design: this client runs Codex's app server.
         self.process.environment = ProviderProxySettings.current.environment(env, for: .codex)
         self.process.executableURL = URL(fileURLWithPath: "/usr/bin/env")
         self.process.arguments = [resolvedExec] + arguments

@@ -188,6 +188,7 @@ final class OpenAIDashboardProxyStores {
 
     /// Without a Codex proxy, the app-wide proxy applies. An invalid one is reported by `configureWebKit`.
     private static func route(_ settings: ProviderProxySettings) -> [ProxyConfiguration] {
+        // Provider-specific by design: these stores only load the Codex dashboard.
         let proxies = settings.configurations(for: .codex)
         return proxies.isEmpty ? (try? ProviderNetworkProxy.webKitConfigurations()) ?? [] : proxies
     }

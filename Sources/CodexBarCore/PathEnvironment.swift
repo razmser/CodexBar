@@ -141,6 +141,7 @@ public enum BinaryLocator {
         }
         // Shell wrappers may replace the configured proxy. An explicit override remains user-controlled.
         // Install detection (`forLaunch: false`) still reports wrappers.
+        // Provider-specific by design: this resolver finds Antigravity's own CLI.
         let useNativeCLI = forLaunch && ProviderProxySettings.current.isEnabled(for: .antigravity)
         let candidateAllowed: (String, FileManager) -> Bool = { path, _ in
             !useNativeCLI || self.isNativeExecutable(at: URL(fileURLWithPath: path))

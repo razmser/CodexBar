@@ -116,6 +116,7 @@ public enum ProviderVersionDetector {
         for key in ClaudeAdminAPISettingsReader.apiKeyEnvironmentKeys {
             env.removeValue(forKey: key)
         }
+        // Provider-specific by design: this environment is only for Claude's CLI.
         return ProviderProxySettings.current.environment(env, for: .claude)
     }
 
@@ -277,6 +278,7 @@ public enum ProviderVersionDetector {
 
     public static func codexVersion() -> String? {
         guard let path = TTYCommandRunner.which(CodexProviderDescriptor.descriptor.cli.name) else { return nil }
+        // Provider-specific by design: this probe launches Codex's CLI.
         let env = ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .codex)
         let candidates = [
             ["--version"],
@@ -292,6 +294,7 @@ public enum ProviderVersionDetector {
     }
 
     public static func geminiVersion() -> String? {
+        // Provider-specific by design: this probe launches Gemini's CLI.
         let env = ProviderProxySettings.current.environment(ProcessInfo.processInfo.environment, for: .gemini)
         guard let path = BinaryLocator.resolveGeminiBinary(env: env, loginPATH: nil)
             ?? TTYCommandRunner.which(GeminiProviderDescriptor.descriptor.cli.name) else { return nil }
