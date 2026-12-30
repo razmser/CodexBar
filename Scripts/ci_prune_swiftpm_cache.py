@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Keep one completed compiled-input cache per active macOS lane on main; drop retired lanes."""
+"""Keep one completed compiled-input cache per active macOS lane on one branch; drop retired lanes."""
 
 import argparse
 from datetime import datetime
@@ -15,10 +15,10 @@ KEY = re.compile(
 )
 
 
-def obsolete_caches(entries):
+def obsolete_caches(entries, ref="refs/heads/main"):
     lanes = {}
     for entry in entries:
-        if not isinstance(entry, dict) or entry.get("ref") != "refs/heads/main":
+        if not isinstance(entry, dict) or entry.get("ref") != ref:
             continue
         match = KEY.fullmatch(str(entry.get("key", "")))
         if match is None or type(entry.get("id")) is not int or entry["id"] <= 0:
@@ -42,6 +42,7 @@ def obsolete_caches(entries):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--repository", required=True)
+    parser.add_argument("--ref", default="refs/heads/main")
     args = parser.parse_args()
     if not re.fullmatch(r"[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+", args.repository):
         parser.error("invalid GitHub repository")
@@ -50,7 +51,7 @@ def main():
         ["gh", "api", "--paginate", "--slurp", f"{endpoint}?per_page=100"], text=True
     ))
     entries = [entry for page in pages for entry in page["actions_caches"]]
-    identifiers = obsolete_caches(entries)
+    identifiers = obsolete_caches(entries, args.ref)
     for identifier in identifiers:
         subprocess.run(["gh", "api", "--method", "DELETE", f"{endpoint}/{identifier}"], check=True)
     print(json.dumps({"deleted": len(identifiers)}))

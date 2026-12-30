@@ -1,0 +1,16 @@
+name: Fork CI
+
+# The only workflow that runs in this fork. Every other workflow, including ci.yml, is disabled in the repository's
+# Actions settings; a disabled workflow can still be called, so ci.yml stays the single definition of the checks.
+on:
+  push:
+    branches: [feat/provider-https-proxy]
+
+permissions: {}
+
+jobs:
+  ci:
+    permissions:
+      contents: read
+      actions: write # ci.yml prunes superseded compiled caches
+    uses: ./.github/workflows/ci.yml
