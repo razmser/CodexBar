@@ -42,7 +42,7 @@ struct AntigravityProcessLauncherLinuxTests {
         """
         try FakeExecutable.install(script, at: scriptURL)
 
-        let handle = try AntigravityPTYProcessLauncher().launch(binary: scriptURL.path)
+        let handle = try AntigravityPTYProcessLauncher().launch(binary: scriptURL.path, proxySettings: .init())
         defer {
             handle.killRoot()
             handle.terminateTree(signal: SIGKILL, knownDescendants: [])
